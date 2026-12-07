@@ -1,0 +1,54 @@
+# 확인 필요 항목 (CLAUDE.md 12장)
+
+답이 정해지면 "답" 칸을 채우고, 해당 값은 `config/models.yaml`이나 `.env.example`에 반영한다.
+**비밀번호 값은 이 문서에 적지 않는다.**
+
+---
+
+## A. 정책
+
+| # | 항목 | 답 (2026-12-07) |
+|---|---|---|
+| A1 | 로봇 IP 허용 대역 | **대역 제한 없음.** IPv4 형식 검증만 한다 (셸 인젝션 방지용이라 형식 검증은 유지) |
+| A2 | 호스팅 위치, bastion 접속 가능 여부 | 미정. 배포할 때 정한다 |
+| A3 | bastion 인증 | **비밀번호** (`BASTION_PASSWORD`) |
+| A4 | bag·결과 보관 기간 | **1일** 뒤 자동 삭제 |
+| A5 | 알림 | **필요 없음** |
+| A6 | RViz에 depth 포인트클라우드 | **넣지 않음** |
+| A7 | 녹화 검증에서 메시지 0개 | **점검 실패.** 정리 단계(bag 삭제, 로거 재시작)는 그대로 실행 |
+
+## B. 로봇에서 확인할 것
+
+R3 값은 R2와 같다고 두고 실제 로봇 테스트 때 확인한다.
+
+| # | 항목 | 확인 명령 | R2 | R3 |
+|---|---|---|---|---|
+| B1 | SSH 계정 | — | `linkxavier` | `linkorinagx` |
+| B2 | bag 저장 경로 | `ls -ld /media/link` | `/media/link` (기존 툴) | R2와 같다고 가정 |
+| B3 | 데이터 로거 서비스명 | `systemctl list-units --all \| grep -i logger` | `autonomy-data-logger.service` | R2와 같다고 가정 |
+| B4 | `qc` 명령이 무엇인지 | `type qc` | | |
+| B5 | sudo 프롬프트 문구 | `sudo -k; sudo true` | `[sudo] password` (기존 툴) | |
+| B6 | `qc` 비밀번호 프롬프트, 틀리면 몇 번 다시 묻는지 | `qc` 실행 중 확인 | `password of <계정> :` (기존 툴). 재질문 횟수 미확인 | |
+| B7 | X11 없이 `qc`가 도는지 | `env -u DISPLAY qc` | 미확인. X11이 있으면 창이 닫힐 때까지 끝나지 않음 (`docs/QC_OUTPUT.md`) | |
+| B8 | 녹화 토픽 메시지 타입 | `ros2 topic info -v /combine_ground_msg` | **`sensor_msgs/msg/PointCloud2`** (표준 타입, publisher 1) | **`sensor_msgs/msg/PointCloud2`** (같음) |
+| B9 | 카메라·depth 토픽 이름 | `ros2 topic list \| grep -E 'cam_\|depth'` | | |
+| B10 | 카메라별 대역폭 | `ros2 topic bw <토픽>`, `ros2 topic hz <토픽>` | | |
+| B11 | MCAP 녹화 가능 여부 | `ros2 pkg list \| grep rosbag2_storage_mcap` | | |
+| B12 | **(신규)** ROS 2 배포판 | `echo $ROS_DISTRO` | **Galactic** (`qc` 출력으로 확인) | Galactic이 아닐 가능성 높음 (`topic info` QoS 출력 형식이 Humble 이후 형식이고 Galactic 경고가 없음). 확인 필요 |
+| B13 | **(신규)** SFTP로 bag을 받을 수 있는지 (기존 툴은 scp) | `ls /usr/lib/openssh/sftp-server` 또는 `grep -i subsystem /etc/ssh/sshd_config` | | |
+
+## C. 파일
+
+| # | 항목 | 상태 |
+|---|---|---|
+| C1 | `qc` 출력 샘플 | 정상 샘플 받음 → `docs/QC_OUTPUT.md`, `docs/samples/`. 불합격 샘플은 없음 (False·상태 불일치를 불합격으로 추정) |
+| C2 | 기존 `.rviz` 설정 파일 | 없음. 레이아웃을 새로 만든다 |
+
+## D. Claude Code가 직접 확인할 것 (8단계)
+
+| # | 항목 | 현재 파악한 내용 (검증 전) |
+|---|---|---|
+| D1 | Galactic에서 MCAP 녹화 | 미확인(B11). 지금은 `.db3`로 녹화하고 서버에서 변환하므로 막히지 않는다 |
+| D2 | MCAP이 안 될 때 서버 변환 | **완료.** `app/bagconv.py`. 표준 타입 정의를 서버에 둔다 |
+| D3 | Lichtblick이 서버 URL의 파일을 바로 여는 방법 | **확인 완료** (v1.30.0 빌드, CLAUDE.md 5.4). 외부로 나가는 요청 없음 |
+| D4 | Lichtblick 3D 패널에 녹화 토픽이 그려지는지 | `/combine_ground_msg`가 PointCloud2(표준)라 그대로 그릴 수 있다. `/combine_msg`도 같은 타입인지 확인하면 좋다 |

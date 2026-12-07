@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""가짜 systemctl: 데이터 로거 서비스 하나의 상태만 흉내 낸다."""
+import json
+import os
+import sys
+
+robot_dir = os.environ["FAKE_ROBOT_DIR"]
+scenario = json.load(open(os.path.join(robot_dir, "scenario.json")))
+state_path = os.path.join(robot_dir, "logger_state.json")
+SERVICE = os.environ.get("FAKE_LOGGER_SERVICE", "autonomy-data-logger.service")
+
+
+def load():
+    try:
+        return json.load(open(state_path))["state"]
+    except FileNotFoundError:
+        return "running"
+
+
+def save(state):
+    json.dump({"state": state}, open(state_path, "w"))
+
+
+if os.geteuid() == 0:
+    pass  # 실제 루트로 돌 일은 없지만 동작은 같다
+
+if len(sys.argv) < 3:
+    print("usage: systemctl stop|start|status UNIT", file=sys.stderr)
+    sys.exit(1)
+action, unit = sys.argv[1], sys.argv[2]
+if unit != SERVICE:
+    print(f"Unit {unit} could not be found.", file=sys.stderr)
+    sys.exit(4 if action == "status" else 5)
+
+if action == "stop":
+    save("dead")
+elif action == "start":
+    if scenario["logger_start_fails"]:
+        save("failed")
+        print(
+            f"Job for {unit} failed because the control process exited with error code.\n"
+            f'See "systemctl status {unit}" and "journalctl -xe" for details.',
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    save("running")
+elif action == "status":
+    state = load()
+    active = {
+        "running": "active (running) since Mon 2026-12-07 10:00:00 KST; 1s ago",
+        "dead": "inactive (dead) since Mon 2026-12-07 10:00:00 KST; 1s ago",
+        "failed": "failed (Result: exit-code) since Mon 2026-12-07 10:00:00 KST; 1s ago",
+    }[state]
+    print(f"● {unit} - Autonomy data logger")
+    print(f"     Loaded: loaded (/etc/systemd/system/{unit}; enabled; vendor preset: enabled)")
+    print(f"     Active: {active}")
+    print("   Main PID: 1234 (python3)")
+    sys.exit(0 if state == "running" else 3)
+else:
+    print(f"unsupported action: {action}", file=sys.stderr)
+    sys.exit(1)

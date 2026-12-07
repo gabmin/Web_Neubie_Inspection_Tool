@@ -1,0 +1,43 @@
+# `qc` 출력 형식 (R2 정상 샘플 기준)
+
+원본 화면: `docs/samples/qc_normal_1~3.png`, `docs/samples/qc_visualizer.webp` (2026-12-03, 기존 툴로 실행)
+불합격 샘플은 아직 없다. 아래 판정 규칙은 정상 샘플에서 추정한 것이다.
+
+## 구조
+
+섹션은 `=====...` 줄 사이에 제목이 오는 형태다. 제목 끝에 ` . .`이 붙는다.
+
+```
+================================================
+Board Connection Check . .
+================================================
+[Connection] linkpi2 : True
+```
+
+| 섹션 | 줄 형식 | 판정 |
+|---|---|---|
+| Board Connection Check | `[Connection] <보드> : True/False` | True = 통과 |
+| Camera Connecton Check (원문 오타 그대로) | `<보드> : <장치> : True/False` | True = 통과 |
+| Internet Connection Check | `<보드> : internet : True/False` | True = 통과 |
+| Service Check | `<보드> : <서비스> [정상상태] <상태> [현재상태] <상태>` | **정상상태 == 현재상태** 이면 통과. `inactive`가 빨간색이어도 둘이 같으면 정상이다 |
+| Sensor Connection Check | `<센서> : True/False` | True = 통과 |
+| Sensor Signal Reception Check | `<신호> : True/False` | True = 통과 |
+| SSD Mounting Check | `ssd mounting : True/False` | True = 통과 |
+| ROS Interface Board Check | `True` / `False` 한 단어만 | True = 통과 |
+| Realsense Library Check | `<보드> <항목> : True/False` | True = 통과 |
+| Release Version Check | 자유 텍스트 한 줄 (배포 체크섬, 시각) | 판정 없음, 그대로 표시 |
+| Camera Parameter Check | `camera_params.yaml : True/False` | True = 통과 |
+
+- 섹션 사이에 잡음 줄이 섞인다: `found device-manager.yaml`, `[INFO] [...] [service_status_checker] ...`, `DeprecationWarning`, `Gtk-Message`. 요약표에서는 무시하고 상세 로그에만 남긴다.
+- 색상: True·active 계열은 파란색, False·inactive는 빨간색.
+- 보드 이름은 `linkpi1/2/3`, `linkxavier`. 카메라 배치: linkpi1 = cam_f, cam_fr / linkpi2 = cam_fl, cam_fd / linkpi3 = cam_bl, cam_br.
+
+## 중요: `qc`는 텍스트 점검 뒤 끝나지 않는다
+
+- 마지막 섹션(Camera Parameter Check) 뒤에 X11 창 3개(`Qc_visualizer`: depth/fl, depth/fr, cam_all)를 띄우고 **창이 닫힐 때까지 기다린다.**
+- 기존 툴은 이 상태에서 출력이 90초간 없어서 `[오류] SSH 명령 타임아웃`으로 끝났다. 즉 기존 툴의 QC는 매번 타임아웃으로 끝나고 있었다.
+- 웹에서는: Camera Parameter Check 섹션 결과까지 받으면 텍스트 점검이 끝난 것으로 보고 `qc` 프로세스를 정리한다. X11 없이 실행했을 때 창을 못 띄워 에러로 끝나는지, 멈추는지는 실제 로봇에서 확인한다 (OPEN_QUESTIONS B7).
+
+## 로봇 ROS 버전
+
+`/opt/ros/galactic/bin/ros2` 경로가 찍혀 있다. R2는 **ROS 2 Galactic**이다 (지침서의 Humble은 틀림).

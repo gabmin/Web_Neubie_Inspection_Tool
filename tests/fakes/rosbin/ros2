@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""가짜 ros2: 점검 흐름에서 쓰는 topic info / bag record / bag info만 흉내 낸다.
+
+출력 형식은 Galactic 기준이며, 기존 툴의 파싱 정규식이 그대로 맞도록 맞췄다.
+"""
+import json
+import math
+import os
+import re
+import signal
+import sqlite3
+import struct
+import sys
+import time
+
+robot_dir = os.environ["FAKE_ROBOT_DIR"]
+scenario = json.load(open(os.path.join(robot_dir, "scenario.json")))
+args = sys.argv[1:]
+
+
+ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+
+
+class Cdr:
+    """ROS 2 CDR(리틀 엔디언) 최소 인코더. 정렬은 4바이트 헤더 뒤부터 센다."""
+
+    def __init__(self):
+        self.buf = bytearray(b"\x00\x01\x00\x00")
+
+    def _align(self, n):
+        pad = (-(len(self.buf) - 4)) % n
+        self.buf += b"\x00" * pad
+
+    def u8(self, v):
+        self.buf += struct.pack("<B", v)
+
+    def u32(self, v):
+        self._align(4)
+        self.buf += struct.pack("<I", v)
+
+    def i32(self, v):
+        self._align(4)
+        self.buf += struct.pack("<i", v)
+
+    def string(self, v):
+        raw = v.encode() + b"\x00"
+        self.u32(len(raw))
+        self.buf += raw
+
+    def octets(self, raw):
+        self.u32(len(raw))
+        self.buf += raw
+
+    def header(self, stamp_ns, frame_id):
+        self.i32(stamp_ns // 1_000_000_000)
+        self.u32(stamp_ns % 1_000_000_000)
+        self.string(frame_id)
+
+
+def is_image_topic(topic):
+    return "image" in topic
+
+
+def image_type_and_frames(topic):
+    m = re.match(r"/(cam_\w+?)/|/depth/(\w+?)/", topic)
+    name = m.group(1) if m and m.group(1) else f"depth_{m.group(2)}" if m else "cam_f"
+    frames = []
+    for k in range(2):
+        path = os.path.join(ASSETS, f"{name}_{k}.jpg")
+        frames.append(open(path, "rb").read() if os.path.exists(path) else b"")
+    return frames
+
+
+def pointcloud_cdr(topic, stamp_ns, i):
+    """바닥(ground) 또는 장애물 형태의 작은 포인트클라우드 (x, y, z float32)."""
+    pts = []
+    if "ground" in topic:
+        for gx in range(-20, 21):
+            for gy in range(-20, 21):
+                pts.append((gx * 0.25, gy * 0.25, 0.02 * math.sin(gx + gy + i * 0.3)))
+    else:
+        for k in range(600):
+            a = k / 600 * 2 * math.pi
+            pts.append((3 + 0.5 * math.cos(a), 0.5 * math.sin(a) + 0.1 * math.sin(i * 0.2), (k % 20) * 0.08))
+    data = b"".join(struct.pack("<fff", *p) for p in pts)
+    c = Cdr()
+    c.header(stamp_ns, "base_link")
+    c.u32(1)
+    c.u32(len(pts))
+    c.u32(3)
+    for off, name in ((0, "x"), (4, "y"), (8, "z")):
+        c.string(name)
+        c.u32(off)
+        c.u8(7)  # FLOAT32
+        c.u32(1)
+    c.u8(0)  # is_bigendian
+    c.u32(12)
+    c.u32(12 * len(pts))
+    c.octets(data)
+    c.u8(1)  # is_dense
+    return bytes(c.buf)
+
+
+def image_cdr(stamp_ns, frame_id, jpeg):
+    c = Cdr()
+    c.header(stamp_ns, frame_id)
+    c.string("jpeg")
+    c.octets(jpeg)
+    return bytes(c.buf)
+
+
+def write_db3(path, topics, counts, start_ns, secs):
+    """실제 rosbag2(sqlite3) 형식으로 쓴다. 서버의 MCAP 변환을 시험하기 위함."""
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE schema(schema_version INTEGER PRIMARY KEY, ros_distro TEXT NOT NULL)")
+    conn.execute("INSERT INTO schema VALUES (3, 'galactic')")
+    conn.execute(
+        "CREATE TABLE topics(id INTEGER PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, "
+        "serialization_format TEXT NOT NULL, offered_qos_profiles TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE messages(id INTEGER PRIMARY KEY, topic_id INTEGER NOT NULL, "
+        "timestamp INTEGER NOT NULL, data BLOB NOT NULL)"
+    )
+    for tid, topic in enumerate(topics, start=1):
+        msg_type = "sensor_msgs/msg/CompressedImage" if is_image_topic(topic) else "sensor_msgs/msg/PointCloud2"
+        conn.execute("INSERT INTO topics VALUES (?, ?, ?, 'cdr', '')", (tid, topic, msg_type))
+        n = counts[topic]
+        frames = image_type_and_frames(topic) if is_image_topic(topic) else None
+        for i in range(n):
+            stamp = start_ns + int(i * secs * 1e9 / max(n, 1))
+            if frames is not None:
+                data = image_cdr(stamp, topic.strip("/").split("/")[0], frames[(i // 5) % 2])
+            else:
+                data = pointcloud_cdr(topic, stamp, i)
+            conn.execute("INSERT INTO messages(topic_id, timestamp, data) VALUES (?, ?, ?)", (tid, stamp, data))
+    conn.commit()
+    conn.close()
+
+
+def topic_info(topic):
+    count = scenario["publishers"].get(topic, 1)
+    print(f"Type: sensor_msgs/msg/PointCloud2\n")
+    print(f"Publisher count: {count}\n")
+    for i in range(count):
+        print(f"Node name: publisher_{i}\nNode namespace: /\nTopic type: sensor_msgs/msg/PointCloud2\n")
+    print("Subscription count: 0\n")
+
+
+def bag_record(rest):
+    storage = "sqlite3"
+    out = None
+    topics = []
+    i = 0
+    while i < len(rest):
+        if rest[i] in ("-o", "--output"):
+            out = rest[i + 1]
+            i += 2
+        elif rest[i] in ("-s", "--storage"):
+            storage = rest[i + 1]
+            i += 2
+        else:
+            topics.append(rest[i])
+            i += 1
+    if out is None or not topics:
+        print("usage: ros2 bag record -o OUT TOPIC...", file=sys.stderr)
+        sys.exit(2)
+    if os.path.exists(out):
+        print(f"[ERROR] [rosbag2_storage]: Output folder '{out}' already exists.", file=sys.stderr)
+        sys.exit(1)
+    os.makedirs(out)
+    started = time.monotonic()
+    started_ns = time.time_ns()
+
+    def finish(*_):
+        secs = max(time.monotonic() - started, 0.001)
+        counts = {
+            t: int(scenario["msgs_per_sec"].get(t, scenario["default_msgs_per_sec"]) * secs)
+            for t in topics
+        }
+        ext = "mcap" if storage == "mcap" else "db3"
+        name = os.path.basename(out.rstrip("/"))
+        if ext == "db3":
+            write_db3(os.path.join(out, f"{name}_0.db3"), topics, counts, started_ns, secs)
+        else:
+            with open(os.path.join(out, f"{name}_0.{ext}"), "wb") as f:
+                f.write(b"\0" * 1024)
+        json.dump(
+            {"storage": storage, "duration": secs, "counts": counts, "file": f"{name}_0.{ext}"},
+            open(os.path.join(out, "fake_metadata.json"), "w"),
+        )
+        print("[INFO] [rosbag2_cpp]: Writing remaining messages from cache to the bag.", flush=True)
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, finish)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # SIGTERM이면 bag이 제대로 안 닫힌다
+    print(f"[INFO] [rosbag2_storage]: Opened database '{out}' for READ_WRITE.", flush=True)
+    for t in topics:
+        print(f"[INFO] [rosbag2_transport]: Subscribed to topic '{t}'", flush=True)
+    while True:
+        time.sleep(1)
+
+
+def bag_info(path):
+    meta_path = os.path.join(path, "fake_metadata.json")
+    if not os.path.exists(meta_path):
+        print(f"[ERROR] [ros2bag]: Could not read metadata for {path}.", file=sys.stderr)
+        sys.exit(1)
+    meta = json.load(open(meta_path))
+    counts = meta["counts"]
+    print(f"\nFiles:             {meta['file']}")
+    print("Bag size:          1.0 KiB")
+    print(f"Storage id:        {meta['storage']}")
+    print(f"Duration:          {meta['duration']:.3f}s")
+    print("Start:             Dec  7 2026 10:00:00.000 (1796600000.000)")
+    print("End:               Dec  7 2026 10:00:30.000 (1796600030.000)")
+    print(f"Messages:          {sum(counts.values())}")
+    lines = [
+        f"Topic: {t} | Type: sensor_msgs/msg/PointCloud2 | Count: {c} | Serialization Format: cdr"
+        for t, c in counts.items()
+    ]
+    print("Topic information: " + ("\n                   ".join(lines)))
+
+
+if args[:2] == ["topic", "info"]:
+    topic_info(args[2])
+elif args[:2] == ["bag", "record"]:
+    bag_record(args[2:])
+elif args[:2] == ["bag", "info"]:
+    bag_info(args[2])
+else:
+    print(f"fake ros2: unsupported: {' '.join(args)}", file=sys.stderr)
+    sys.exit(1)

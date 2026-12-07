@@ -1,0 +1,121 @@
+# 서버 설치·운영 방법
+
+> 배포 방식(호스팅 위치, HTTPS, 접근 제어)은 아직 정하지 않았다. 이 문서는 **리눅스 서버 한 대에 직접 설치**하는 기준이다.
+> 운영 전에 `SECURITY_REVIEW.md` 6장의 접근 제어를 먼저 정할 것.
+
+## 1. 필요한 것
+
+| 항목 | 내용 |
+|---|---|
+| OS | Linux (Ubuntu 22.04 이상 권장) |
+| Python | **3.11 이상** (Pillow 보안 패치 버전이 3.11 이상만 지원) |
+| 네트워크 | 서버 → `bastion.neubie.co.kr:22` 로 나가는 SSH가 되어야 한다. 그 밖의 외부 연결은 필요 없다 |
+| 디스크 | 점검 1건당 bag + MCAP (실제 크기는 로봇 테스트 후 확인). 24시간분을 둘 공간 |
+| 뷰어 빌드용 | git, Node.js(corepack 포함). 빌드 결과만 서버에 있으면 되므로 다른 PC에서 빌드해 복사해도 된다 |
+| 서버에 필요 없는 것 | ROS, Docker, 별도 폰트 |
+
+## 2. 설치
+
+```bash
+git clone <저장소 주소> vdcheck && cd vdcheck
+python3 -m venv .venv            # python3-venv가 없으면: python3 -m virtualenv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+### 비밀 정보 (.env)
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+`.env`를 열어 값을 채운다. 키 설명은 `.env.example`에 있다.
+
+- `APP_ENV=production`
+- `BASTION_USER`, `BASTION_PASSWORD`: bastion 계정. 공용 계정으로 바꿀 때도 이 두 줄만 고친다
+- `ROBOT_PASSWORD_PRIMARY`, `ROBOT_PASSWORD_FALLBACK`: 로봇 비밀번호 후보(기본, 예비)
+- `DATA_DIR`(선택): bag·결과·실행 기록을 둘 곳. 기본은 `./data`
+
+실제 값은 메신저·문서·git에 남기지 말고 서버의 `.env`에만 둔다.
+
+### 브라우저 뷰어 (Lichtblick)
+
+```bash
+scripts/build_viewer.sh          # 10~20분, 내려받는 패키지 약 2GB → vendor/lichtblick-web (약 42MB)
+```
+
+다른 PC에서 빌드했다면 `vendor/lichtblick-web` 폴더만 서버의 같은 위치로 복사한다. 이 폴더가 없으면 앱은 정상 동작하고, 결과 화면의 [RViz로 보기]·[카메라 영상 보기] 버튼만 "보기 프로그램 미설치"로 꺼진다.
+
+### 기종 설정
+
+`config/models.yaml`에 기종(R2/R3)별 계정, bag 경로, 토픽, 로거 서비스명이 있다. 로봇 쪽 값이 바뀌면 이 파일만 고친다. 값이 형식에 맞지 않으면(셸 특수문자 등) 서버가 시작되지 않는다.
+
+## 3. 실행
+
+```bash
+.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 \
+  --proxy-headers --forwarded-allow-ips 127.0.0.1
+```
+
+- 앱 포트(8000)는 외부에 열지 말고, 앞단 프록시만 연다.
+- `--forwarded-allow-ips`에는 앞단 프록시의 IP를 적는다. 그래야 속도 제한과 실행 기록에 실제 접속 IP가 남는다.
+
+### systemd 서비스 예시
+
+`/etc/systemd/system/vdcheck.service`:
+
+```ini
+[Unit]
+Description=VD friends robot check web
+After=network-online.target
+
+[Service]
+User=vdcheck
+WorkingDirectory=/srv/vdcheck
+ExecStart=/srv/vdcheck/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+# 진행 중인 점검은 서버를 끌 때도 정리 단계(bag 삭제, 로거 재시작)까지 끝낸다. 그 시간을 준다
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl enable --now vdcheck
+```
+
+### 앞단 프록시 설정 시 주의
+
+- HTTPS는 앞단에서 처리한다. HTTPS 요청에는 앱이 HSTS 헤더를 붙인다.
+- 진행 상황은 SSE(`/runs/<id>/events`)다. **응답 버퍼링을 끈다.** 예: nginx `proxy_buffering off;`, Caddy `flush_interval -1`.
+- 뷰어는 큰 MCAP 파일을 HTTP Range로 나눠 읽는다. Range 요청을 그대로 넘긴다.
+- 접근 제어(IP 허용 목록, Basic Auth, 이메일 인증 게이트)는 앞단에 붙인다. 앱 수정은 필요 없다.
+
+## 4. 처음 실행할 때
+
+- 처음 접속하는 bastion과 로봇의 SSH 호스트 키는 `data/known_hosts.json`에 자동으로 기록된다.
+- 이후 키가 바뀌면 점검이 "SSH 키가 예전과 다릅니다"로 중단된다. 로봇을 다시 설치한 경우처럼 **정상적인 변경임을 확인한 뒤에만** 그 항목(`"<IP>:22"`)을 지운다.
+
+## 5. 운영
+
+| 할 일 | 방법 |
+|---|---|
+| 실행 기록 보기 | `.venv/bin/python -m app.audit` (최근 30건), `--limit 100` |
+| 점검 상세 로그 | `data/runs/<점검 id>/log.txt` (24시간 보관, 브라우저에는 보내지 않음) |
+| 보관 기간 | bag·결과는 24시간 뒤 자동 삭제(`RETENTION_HOURS`). 실행 기록(`data/audit.db`)은 지우지 않는다 |
+| 남용 방지 설정 | `.env`의 `MAX_CONCURRENT_RUNS`, `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC` |
+| 백업 | `data/audit.db`, `data/known_hosts.json` |
+| 의존성 보안 점검 | `.venv/bin/pip install pip-audit && .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip` |
+| 서버 재시작 | 24시간 안의 점검 결과는 다시 켜도 화면·PDF로 볼 수 있다 |
+
+## 6. 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| 서버가 시작되지 않음 | `.env` 필수 값(`BASTION_USER`, `BASTION_PASSWORD`, `ROBOT_PASSWORD_PRIMARY`) 확인, `config/models.yaml` 형식 오류 메시지 확인 |
+| 모든 점검이 "중계 서버에 연결할 수 없습니다" | 서버에서 `ssh <bastion 계정>@bastion.neubie.co.kr` 가 되는지 |
+| "중계 서버 인증에 실패했습니다" | `BASTION_USER`, `BASTION_PASSWORD` |
+| "로봇 비밀번호 인증에 실패했습니다" | 그 로봇이 기본·예비 비밀번호 어느 쪽도 아님 → 로봇 쪽 확인 |
+| 결과 화면에 빨간 "데이터 로거가 꺼져 있을 수 있습니다" | 해당 로봇에서 `systemctl status autonomy-data-logger.service` 확인 후 직접 시작 |
+| 진행 화면이 갱신되지 않음 | 앞단 프록시의 SSE 버퍼링 |

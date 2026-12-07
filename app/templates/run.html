@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% set STEP_LABEL = {"pending": "대기", "running": "진행 중", "done": "완료", "failed": "실패", "skipped": "건너뜀"} %}
+{% block title %}{{ "점검 중" if running else "점검 결과" }} · {{ run.robot_ip }}{% endblock %}
+{% block content %}
+<section class="run-head">
+  <h1 id="headline">
+    {%- if running -%}점검 중
+    {%- elif run.status.value == "done" -%}점검 완료
+    {%- elif run.status.value == "cancelled" -%}점검을 중지했습니다
+    {%- else -%}점검 실패{%- endif -%}
+  </h1>
+  <dl class="meta">
+    <div><dt>기종</dt><dd>{{ run.model_label }}</dd></div>
+    <div><dt>로봇 IP</dt><dd>{{ run.robot_ip }}</dd></div>
+    <div><dt>시작</dt><dd>{{ run.created_at[11:19] }}</dd></div>
+    <div><dt>경과</dt><dd id="elapsed">-</dd></div>
+  </dl>
+</section>
+
+<div id="logger-warning" class="alert alert-error alert-big" role="alert" {% if not run.logger_warning %}hidden{% endif %}>
+  <b>데이터 로거가 꺼져 있을 수 있습니다.</b> 뉴빌리티 담당자에게 바로 알려주세요. (로봇 IP {{ run.robot_ip }})
+</div>
+
+{# 로거 경고는 위의 큰 배너로 이미 보여준다 #}
+{% if not running and run.error and run.error != logger_error %}
+<p class="alert {{ 'alert-warn' if run.status.value == 'cancelled' else 'alert-error' }}">{{ run.error }}</p>
+{% endif %}
+
+{% if not running and run.status.value == "done" %}
+  {% set qc_failed = run.qc_summary and not run.qc_summary.ok %}
+  {% set qc_missing = not run.qc_summary %}
+  {% set no_video = run.camera_counts.values() | select("equalto", 0) | list | length %}
+  {% if qc_failed or qc_missing or no_video %}
+  <p class="alert alert-warn">
+    점검은 끝났지만 확인할 것이 있습니다:
+    {% if qc_failed %}QC 불합격 항목 {{ qc_failed_count }}개{% endif %}
+    {% if qc_missing %}QC 결과를 받지 못함{% endif %}
+    {% if no_video %}{% if qc_failed or qc_missing %} · {% endif %}영상이 없는 카메라 {{ no_video }}대{% endif %}
+  </p>
+  {% else %}
+  <p class="alert alert-ok">모든 항목이 정상입니다.</p>
+  {% endif %}
+{% endif %}
+
+<section class="card">
+  <div class="progress" aria-hidden="true"><div class="progress-bar" id="progress-bar"></div></div>
+  <ol class="steps" id="steps">
+    {% for s in run.steps %}
+    <li class="step step-{{ s.status.value }}" data-key="{{ s.key }}">
+      <span class="step-icon" aria-hidden="true"></span>
+      <span class="step-title">{{ s.title }}</span>
+      <span class="step-state">{{ STEP_LABEL[s.status.value] }}</span>
+      <span class="step-msg">{{ s.message }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if running %}
+  <form method="post" action="/runs/{{ run.id }}/stop" id="stop-form" class="stop-form">
+    <button type="submit" class="btn btn-danger" id="stop-btn">점검 중지</button>
+    <span class="hint">중지해도 로봇 정리(임시 파일 삭제, 데이터 로거 켜기)는 끝까지 진행합니다.</span>
+  </form>
+  {% endif %}
+</section>
+
+{% if not running %}
+{% set qc = run.qc_summary %}
+<section class="card">
+  <h2>QC 점검 결과</h2>
+  {% if not qc %}
+    <p class="muted">QC 결과가 없습니다.</p>
+  {% else %}
+    {% if qc.ok %}
+      <p class="badge badge-ok">전체 통과</p>
+    {% else %}
+      <p class="badge badge-fail">불합격 항목이 있습니다</p>
+      <table class="table">
+        <thead><tr><th>구분</th><th>항목</th><th>내용</th></tr></thead>
+        <tbody>
+        {% for sec in qc.sections %}{% for item in sec["items"] if item.ok == false %}
+          <tr class="row-fail"><td>{{ sec.title }}</td><td>{{ item.label }}</td><td>{{ item.detail or "False" }}</td></tr>
+        {% endfor %}{% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    <details>
+      <summary>항목별 전체 결과 보기</summary>
+      {% for sec in qc.sections %}
+      <h3 class="sec-title">{{ "✔" if sec.ok else "✘" }} {{ sec.title }}</h3>
+      <ul class="qc-items">
+        {% for item in sec["items"] %}
+        <li class="{{ 'fail' if item.ok == false else ('ok' if item.ok else 'info') }}">
+          {{ item.label }}{% if item.detail %} — {{ item.detail }}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+    </details>
+    <details>
+      <summary>QC 원본 출력 보기</summary>
+      <pre class="terminal">{% for line in run.qc_lines %}{% for text, color in line | ansi_segments %}<span class="c-{{ color or 'none' }}">{{ text }}</span>{% endfor %}
+{% endfor %}</pre>
+    </details>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>데이터 녹화</h2>
+  {% if run.calib_counts %}
+  <table class="table">
+    <thead><tr><th>토픽</th><th>메시지 수</th></tr></thead>
+    <tbody>
+    {% for topic, count in run.calib_counts.items() %}
+      <tr class="{{ 'row-fail' if count == 0 else '' }}"><td>{{ topic }}</td><td>{{ count if count else "0 (녹화 안 됨)" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">녹화하지 않았습니다.</p>{% endif %}
+  <p class="actions">
+    {% if viewers.calib %}
+    <a class="btn btn-primary viewer-link" href="{{ viewers.calib }}" target="_blank" rel="noopener">RViz로 보기</a>
+    <span class="hint">새 창에서 녹화 데이터가 반복 재생됩니다. 마우스로 돌리고(왼쪽 드래그) 확대(휠)할 수 있습니다.</span>
+    {% else %}
+    <button class="btn" disabled>RViz로 보기 ({{ "보기 프로그램 미설치" if not viewer_available else "데이터 없음" }})</button>
+    {% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <h2>카메라 영상</h2>
+  {% if run.camera_counts %}
+  <ul class="cameras">
+    {% for cam in cameras %}
+    {% set count = run.camera_counts.get(cam.name, 0) %}
+    <li class="{{ 'fail' if count == 0 else 'ok' }}">
+      <span>{{ cam.label }}</span><b>{{ "영상 있음" if count else "영상 없음" }}</b>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">카메라 영상을 녹화하지 않았습니다.</p>{% endif %}
+  <p class="actions">
+    {% if viewers.camera %}
+    <a class="btn btn-primary viewer-link" href="{{ viewers.camera }}" target="_blank" rel="noopener">카메라 영상 보기</a>
+    {% else %}
+    <button class="btn" disabled>카메라 영상 보기 ({{ "보기 프로그램 미설치" if not viewer_available else "데이터 없음" }})</button>
+    {% endif %}
+  </p>
+</section>
+
+<p class="actions no-print">
+  <a class="btn btn-primary" href="/runs/{{ run.id }}/report.pdf">결과 PDF 내려받기</a>
+  <a class="btn" href="/">새 점검 시작</a>
+</p>
+{% endif %}
+
+<script type="application/json" id="snapshot">{{ snapshot | tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='run.js') }}"></script>{% endblock %}

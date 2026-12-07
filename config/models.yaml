@@ -1,0 +1,40 @@
+# 기종별 설정. 기종마다 다른 값은 이 파일에만 둔다 (CLAUDE.md 3장).
+# 여기 값은 원격 셸 명령 템플릿에 들어가므로 app/models_config.py에서 형식을 검증한다.
+# 비밀번호는 절대 여기에 쓰지 않는다 (.env에서 읽는다).
+
+models:
+  R2: &r2
+    label: "R2"
+    ssh_user: linkxavier
+    bag_base: /media/link
+    data_logger_service: autonomy-data-logger.service
+    qc_command: qc
+    # qc는 텍스트 점검 뒤 Qc_visualizer 창을 띄우고 끝나지 않는다. 이 줄이 나오면 qc를 닫는다 (docs/QC_OUTPUT.md)
+    qc_end_pattern: 'camera_params\.yaml\s*:'
+    # 캘리 녹화 (5.2)
+    calib_topics:
+      - /combine_ground_msg
+      - /combine_msg
+    calib_record_seconds: 20  # 사용자 결정 (기존 툴은 30초)
+    # 카메라 영상 클립 (5.5). reduced가 없는 카메라는 full을 쓴다.
+    camera_record_seconds: 5
+    camera_use_reduced: true
+    cameras:
+      - { name: front,   label: "전방 (Front)",    reduced: /cam_f/image/reduced/compressed,  full: /cam_f/image/compressed }
+      - { name: front_l, label: "전방 좌 (FL)",    reduced: /cam_fl/image/reduced/compressed, full: /cam_fl/image/compressed }
+      - { name: front_r, label: "전방 우 (FR)",    reduced: /cam_fr/image/reduced/compressed, full: /cam_fr/image/compressed }
+      - { name: down,    label: "하방 (Down)",     reduced: null,                             full: /cam_fd/image/compressed }
+      - { name: rear_l,  label: "후방 좌 (Rear L)", reduced: /cam_bl/image/reduced/compressed, full: /cam_bl/image/compressed }
+      - { name: rear_r,  label: "후방 우 (Rear R)", reduced: /cam_br/image/reduced/compressed, full: /cam_br/image/compressed }
+      - { name: depth_l, label: "Depth L",         reduced: null,                             full: /depth/fl/infra1/image_rect_raw/compressed }
+      - { name: depth_r, label: "Depth R",         reduced: null,                             full: /depth/fr/infra1/image_rect_raw/compressed }
+    # PTY 비밀번호 프롬프트 (정규식). qc_account는 캡처그룹 1이 대상 계정명이다.
+    prompts:
+      sudo: '\[sudo\] password'
+      qc_account: '[Pp]assword\s+of\s+(\S+)\s*:'
+
+  # R3는 계정만 다르고 나머지는 R2와 같다고 가정한다 (실제 로봇 테스트 때 확인, docs/OPEN_QUESTIONS.md).
+  R3:
+    <<: *r2
+    label: "R3"
+    ssh_user: linkorinagx

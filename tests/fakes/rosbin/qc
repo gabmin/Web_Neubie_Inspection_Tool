@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""가짜 qc: docs/QC_OUTPUT.md(실제 R2 정상 출력 화면)의 형식을 흉내 낸다.
+
+- 보드 비밀번호 프롬프트 "Enter password of <보드> :" (실제 시점·재질문 횟수는 미확인)
+- True/active는 파란색, False/inactive는 빨간색 ANSI
+- 출력 뒤에 실제 qc처럼 Qc_visualizer 창을 기다리며 끝나지 않는다 (시나리오로 끌 수 있음)
+"""
+import getpass
+import json
+import os
+import sys
+import time
+
+robot_dir = os.environ["FAKE_ROBOT_DIR"]
+sc = json.load(open(os.path.join(robot_dir, "scenario.json")))
+FAIL = set(sc["qc_failures"])
+BLUE, RED, RESET = "\x1b[34m", "\x1b[31m", "\x1b[0m"
+BAR = "=" * 48
+
+
+def out(line=""):
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
+def tf(ok):
+    return f"{BLUE}True{RESET}" if ok else f"{RED}False{RESET}"
+
+
+def st(state):
+    return f"{RED if state == 'inactive' else BLUE}{state}{RESET}"
+
+
+def section(title):
+    out(BAR)
+    out(f"{title} . .")
+    out(BAR)
+
+
+# 보드 비밀번호 확인
+board_ok = {}
+for board in ("linkpi2", "linkpi1", "linkpi3", "linkxavier"):
+    if board not in sc["qc_prompt_boards"]:
+        board_ok[board] = True
+        continue
+    expected = sc["password"] if board == "linkxavier" else (sc["pi_password"] or sc["password"])
+    board_ok[board] = False
+    for _ in range(sc["qc_password_retries"]):
+        try:
+            pw = getpass.getpass(f"Enter password of {board} :")
+        except EOFError:
+            break
+        if pw == expected:
+            board_ok[board] = True
+            break
+        out("Permission denied, please try again.")
+
+section("Board Connection Check")
+for board in ("linkpi2", "linkpi1", "linkpi3", "linkxavier"):
+    out(f"[Connection] {board} : {tf(board_ok[board] and board not in FAIL)}")
+
+section("Camera Connecton Check")
+for board, dev in [
+    ("linkpi2", "plugdev"), ("linkpi2", "cam_fl"), ("linkpi2", "cam_fd"),
+    ("linkpi3", "cam_br"), ("linkpi3", "cam_bl"), ("linkpi1", "cam_fr"),
+    ("linkpi1", "plugdev"), ("linkpi1", "cam_f"),
+]:
+    out(f"{board} : {dev} : {tf(dev not in FAIL)}")
+
+section("Internet Connection Check")
+for board in ("linkpi1", "linkxavier", "linkpi3", "linkpi2"):
+    out(f"{board} : internet : {tf('internet' not in FAIL)}")
+
+out(BAR)
+out("Service Check")
+out(BAR)
+out("found device-manager.yaml")
+out("[INFO] [1796260785.224600904] [service_status_checker]: Received custom message")
+out("found device-manager.yaml")
+for board, svc, normal in [
+    ("linkpi2", "autonomy-system-command-executor.service", "active"),
+    ("linkpi2", "autonomy-cam-state-check.service", "activating"),
+    ("linkpi2", "autonomy-pin-setting.service", "inactive"),
+    ("linkpi1", "autonomy-mjpeg-camera-camf.service", "activating"),
+    ("linkpi1", "autonomy-y16-streaming.service", "inactive"),
+    ("linkpi3", "autonomy-mjpeg-camera-cambl.service", "activating"),
+    ("linkxavier", "autonomy-sensor-fusion-navigation.service", "inactive"),
+    ("linkxavier", "autonomy-planning-devel.service", "active"),
+    ("linkxavier", "autonomy-data-logger.service", "active"),
+    ("linkxavier", "autonomy-depth-camera-preprocessing-fl.service", "inactive"),
+    ("linkxavier", "autonomy-perception-3d.service", "active"),
+    ("linkxavier", "docker.service", "active"),
+    ("linkxavier", "autonomy-control-qc.service", "inactive"),
+]:
+    current = normal
+    if svc in FAIL:
+        current = "inactive" if normal != "inactive" else "active"
+    out(f"{board} : {svc}  [정상상태] {st(normal)}  [현재상태] {st(current)}")
+
+section("Sensor Connection Check")
+for name in ("imu", "gnss", "stm"):
+    out(f"{name} : {tf(name not in FAIL)}")
+
+section("Sensor Signal Reception Check")
+for name in ("wheel_odometry", "gnss", "imu"):
+    out(f"{name} : {tf(name not in FAIL)}")
+
+section("SSD Mounting Check")
+out(f"ssd mounting : {tf('ssd' not in FAIL)}")
+
+section("ROS Interface Board Check")
+out(tf("ros_interface_board" not in FAIL))
+
+section("Realsense Library Check")
+for board, item in [
+    ("linkpi2", "cunstom_rw"), ("linkpi1", "cunstom_rw"),
+    ("linkpi2", "rs_enumerate_device"), ("linkpi1", "rs_enumerate_device"),
+]:
+    out(f"{board} {item} : {tf(item not in FAIL)}")
+
+section("Release Version Check")
+out("Nov 27 18:14:15 linkxavier neubie-cron-handling: checksum of role is "
+    "c20dbfac5eceea6cb3f6b8cddaac32ab1753e804bbd665ba4ed56437b84680de, "
+    "played at 2026-11-27T09:13:46Z (utc)")
+
+section("Camera Parameter Check")
+out(f"camera_params.yaml : {tf('camera_params' not in FAIL)}")
+out(BAR)
+
+print("/opt/ros/galactic/bin/ros2:6: DeprecationWarning: pkg_resources is deprecated as an API.",
+      file=sys.stderr, flush=True)
+if sc["qc_blocks_after_output"]:
+    # 실제 qc는 여기서 Qc_visualizer 창이 닫힐 때까지 기다린다
+    while True:
+        time.sleep(1)
