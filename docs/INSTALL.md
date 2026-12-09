@@ -14,6 +14,14 @@
   - 로그: `journalctl --user -u vdcheck -f`
 - 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(로그아웃 뒤에도 돌리려면 `loginctl enable-linger`). Wi-Fi IP가 바뀌면 주소도 바뀐다. 상시 운영·외부 공개(VD프렌즈) 때는 서버로 옮기고 접근 제어를 붙인다(AWS라면 ALB + Cognito, `SECURITY_REVIEW.md` 6장).
 
+### 다른 사무실에서 접속: Tailscale (2026-12-09, 의사결정용 임시 시연)
+
+- 회사 tailnet(`neubility.co.kr`)은 무료 인원이 차서 HTTPS 공유(Serve)를 쓸 수 없었다. **임시로 Gabmin 개인 계정 tailnet**에 노트북을 연결했다(사용자 결정, 시연 뒤 해제).
+- 접속 주소: **https://gabmin-950xfg.tailc79fee.ts.net/** (그 tailnet에 들어온 사람만 열림, 정식 인증서)
+- 설정: `tailscale serve --bg 8000` → Tailscale이 HTTPS를 받아 `127.0.0.1:8000`으로 넘긴다. 앱은 프록시가 넘긴 접속자 IP(100.x)를 기록한다.
+- 보는 사람: Tailscale 설치 → 관리 화면(Users → Invite, 또는 Machines → 이 노트북 Share)으로 초대받아 로그인. 무료 개인 요금제는 3명까지.
+- 끝낼 때(순서대로): `tailscale serve --https=443 off`, `sudo tailscale logout`
+
 ## 1. 필요한 것
 
 | 항목 | 내용 |
