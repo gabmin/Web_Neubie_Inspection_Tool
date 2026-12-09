@@ -1,10 +1,14 @@
 """자동 점검 흐름 (CLAUDE.md 5.2).
 
-    1 로봇 연결 → 2 QC → 3 로거 정지 → 4 토픽 확인 → 5 캘리 녹화 → 6 녹화 확인
-    → 6-1 카메라 영상 녹화 → 7 서버로 다운로드 → [정리] 8 로봇 bag 삭제 → 9 로거 재시작
+    1 로봇 연결 → 1-1 카메라 영상 녹화 → 2 QC → 3 로거 정지 → 4 토픽 확인 → 5 캘리 녹화
+    → 6 녹화 확인 → 7 서버로 다운로드 → [정리] 8 로봇 bag 삭제 → 9 로거 재시작
 
-- 3단계를 시작한 뒤에는 어느 단계에서 실패·중지·연결 끊김이 일어나도 8·9단계를 반드시 실행한다.
-  연결이 끊겼으면 다시 접속해서 정리한다.
+- 카메라 녹화를 QC보다 먼저 한다. R3의 qc는 autonomy-perception-2d를 멈추는데, 이 서비스가
+  일반 카메라 영상 토픽을 만들어서 qc 뒤에는 영상이 없다 (실제 R3 확인, 2026-12-09, 사용자 결정).
+  QC는 로거 정지 전에 해야 한다 (QC의 Service Check가 로거 서비스 상태도 본다).
+- 카메라 녹화(로봇에 bag을 만듦)를 시작한 뒤에는 어느 단계에서 실패·중지·연결 끊김이 일어나도
+  8·9단계를 반드시 실행한다. 연결이 끊겼으면 다시 접속해서 정리한다.
+- 카메라 녹화가 실패해도 QC와 캘리 녹화는 계속한다.
 - 중지 요청은 진행 중인 단계만 취소한다. 정리 단계는 취소되지 않는다.
 - QC 명령 자체가 실패(타임아웃 등)해도 녹화는 계속한다. QC와 캘리 녹화는 서로 독립이다.
 """
@@ -218,12 +222,12 @@ def new_run(model_code: str, model: RobotModel, robot_ip: str, client_ip: str) -
         stamp=now.strftime("%Y%m%d-%H%M%S"),
         steps=[
             Step("connect", "로봇 연결"),
+            Step("camera", f"카메라 영상 녹화 ({model.camera_record_seconds}초)"),
             Step("qc", "QC 점검"),
             Step("logger_stop", "데이터 로거 정지"),
             Step("publishers", "토픽 확인"),
             Step("record", f"데이터 녹화 ({model.calib_record_seconds}초)"),
             Step("verify", "녹화 결과 확인"),
-            Step("camera", f"카메라 영상 녹화 ({model.camera_record_seconds}초)"),
             Step("download", "결과 저장"),
             Step("bag_delete", "로봇 임시 파일 정리"),
             Step("logger_start", "데이터 로거 다시 켜기"),
@@ -342,14 +346,23 @@ class Inspection:
     # ── 1~7단계 ──────────────────────────────────────────────
     async def _main(self) -> None:
         await self._step("connect", self._connect)
+        self._needs_cleanup = True  # 여기서부터 로봇에 bag을 만든다
+        await self._step_camera()
         await self._step_qc()
-        self._needs_cleanup = True
         await self._step("logger_stop", self._logger_stop)
         await self._step("publishers", self._publishers)
         await self._step("record", self._record)
         await self._step("verify", self._verify)
-        await self._step("camera", self._camera)
         await self._step("download", self._download)
+
+    async def _step_camera(self) -> None:
+        """카메라 녹화. 실패해도 흐름은 계속한다(연결이 끊긴 경우만 멈춘다)."""
+        try:
+            await self._step("camera", self._camera)
+        except StepFailed as exc:
+            if isinstance(exc.__cause__, ConnectionLostError):
+                raise
+            self.run.add_log("[계속] 카메라 녹화는 실패했지만 QC와 데이터 녹화를 계속합니다.")
 
     async def _connect(self, step: Step) -> str:
         self._session = await self._open_session(self.settings, self.model, self.run.robot_ip)
@@ -448,10 +461,14 @@ class Inspection:
     async def _download(self, step: Step) -> str:
         assert self._session is not None
         await self._session.download(self.remote_calib, self.local_calib)
-        await self._session.download(self.remote_camera, self.local_camera)
+        bags = [("calib", self.local_calib)]
+        # 카메라 녹화가 실패했으면 받을 카메라 bag이 없다
+        if self.run.step("camera").status == StepStatus.DONE:
+            await self._session.download(self.remote_camera, self.local_camera)
+            bags.append(("camera", self.local_camera))
         # 브라우저 뷰어용 MCAP으로 바꾼다. 실패해도 bag은 서버에 있으므로 점검 실패로 보지 않는다
         failed = []
-        for kind, bag_dir in (("calib", self.local_calib), ("camera", self.local_camera)):
+        for kind, bag_dir in bags:
             out = self.run_dir / f"{bag_dir.name}.mcap"
             try:
                 result = await asyncio.to_thread(convert_db3_dir, bag_dir, out)

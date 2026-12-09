@@ -138,7 +138,7 @@ async def test_publisher_zero_skips_record_and_cleans_up(env, manager):
     assert "토픽 데이터가 나오지 않습니다" in run.error
     assert run.step("publishers").status == StepStatus.FAILED
     assert run.step("record").status == StepStatus.SKIPPED
-    assert not any("bag record" in c for c in robot.commands)
+    assert not any("bag record" in c and "cali_" in c for c in robot.commands)
     assert_cleaned_up(run, robot)
 
 
@@ -148,7 +148,7 @@ async def test_zero_messages_is_failure(env, manager):
     assert run.status == RunStatus.FAILED
     assert run.step("verify").status == StepStatus.FAILED
     assert run.calib_counts["/combine_msg"] == 0
-    assert run.step("camera").status == StepStatus.SKIPPED
+    assert run.step("download").status == StepStatus.SKIPPED
     assert_cleaned_up(run, robot)
 
 
@@ -165,7 +165,7 @@ async def test_camera_without_video_is_flagged_not_failed(env, manager):
 
 async def test_disconnect_during_record_reconnects_for_cleanup(env, manager):
     robot = await env.add_robot(
-        IP, "linkxavier", Scenario(password=PRIMARY, disconnect_on="bag record", disconnect_after_sec=0.3),
+        IP, "linkxavier", Scenario(password=PRIMARY, disconnect_on="cali_", disconnect_after_sec=0.3),
     )
     run = await run_check(manager)
     assert run.status == RunStatus.FAILED
@@ -305,3 +305,37 @@ async def test_status_stays_running_until_cleanup_done(env, manager):
     assert run.status == RunStatus.DONE
     assert run.step("logger_start").status == StepStatus.DONE
     assert robot.logger_state() == "running"
+
+
+async def test_camera_recorded_before_qc(env, manager):
+    """실제 R3: qc가 autonomy-perception-2d를 멈추면 축소본 카메라 토픽이 사라진다 → 카메라를 qc보다 먼저 찍는다."""
+    reduced = [t for t in manager.models_config.models["R3"].camera_topics() if "reduced" in t]
+    robot = await env.add_robot(IP, "linkorinagx", Scenario(password=PRIMARY, qc_removes_topics=reduced))
+    run = await run_check(manager, model="R3")
+    assert run.status == RunStatus.DONE, run.error
+    assert all(c > 0 for c in run.camera_counts.values()), run.camera_counts
+    keys = [s.key for s in run.steps]
+    assert keys.index("camera") < keys.index("qc") < keys.index("logger_stop")
+    sent = "\n".join(robot.commands)
+    assert sent.index("cam_") < sent.index("bash -ic qc")
+    assert_cleaned_up(run, robot)
+
+
+async def test_camera_failure_does_not_stop_check(env, manager):
+    robot = await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY, hang_on="image/reduced"))
+    run = await run_check(manager)
+    assert run.step("camera").status == StepStatus.FAILED
+    assert run.step("qc").status == StepStatus.DONE
+    assert run.step("record").status == StepStatus.DONE
+    assert "camera" not in run.viewer_files
+    assert_cleaned_up(run, robot)
+
+
+async def test_disconnect_during_camera_stops_and_cleans_up(env, manager):
+    robot = await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY, disconnect_on="image/reduced", disconnect_after_sec=0.3))
+    run = await run_check(manager)
+    assert run.status == RunStatus.FAILED
+    assert run.step("camera").status == StepStatus.FAILED
+    assert run.step("qc").status == StepStatus.SKIPPED
+    assert run.step("bag_delete").status == StepStatus.DONE
+    assert list(robot.media_dir.iterdir()) == []

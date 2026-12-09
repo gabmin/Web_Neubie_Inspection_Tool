@@ -84,17 +84,17 @@
 | 순서 | 단계 | 기존 함수 | 비고 |
 |---|---|---|---|
 | 1 | 로봇 접속 확인 | `do_xavier_connect` | 4.3의 비밀번호 후보 시도 |
+| 1-1 | 카메라 영상 클립 녹화 (기본 5초) | 신규 | **QC보다 먼저**(사용자 결정, 2026-12-09). R3 qc가 멈추는 `autonomy-perception-2d`가 카메라 영상 토픽을 만들기 때문. 실패해도 흐름은 계속. 5.5 참고 |
 | 2 | QC 점검 | `do_qc` | 7.2의 X11 문제 참고 |
 | 3 | 데이터 로거 정지 | `do_logger_stop` | |
 | 4 | 토픽 publisher 확인 | `do_check_publishers` | 0개면 녹화하지 않고 정리 단계로 |
 | 5 | 20초 녹화 (기존 툴은 30초, 사용자 결정) | `do_record` | `timeout --signal=INT` 유지 (bag이 제대로 닫히게) |
 | 6 | 녹화 결과 검증 | `do_record` 후반 | 토픽별 메시지 수. **0개인 토픽이 있으면 점검 실패**(기존 툴은 경고만 했음) |
-| 6-1 | 카메라 영상 클립 녹화 (기본 5초) | 신규 | 5.5 참고. 카메라 bag은 따로 저장 |
 | 7 | bag을 서버로 다운로드 | `do_download` | 작업자 PC가 아니라 서버에 저장. 캘리 bag과 카메라 bag 둘 다 |
 | 8 | 로봇의 bag 삭제 | `do_bag_delete` | |
 | 9 | 데이터 로거 재시작 + 상태 확인 | `do_logger_start` | `active (running)`인지 판정 |
 
-- **로거 복구는 무조건 실행한다.** 3단계 이후 어느 단계에서 실패하거나 취소돼도 8·9단계(bag 삭제, 로거 재시작)는 `finally`로 반드시 실행한다. 로거가 꺼진 채 남으면 운영 데이터가 쌓이지 않는다. 기존 툴은 이를 사람이 버튼으로 하거나 앱 종료 때 처리했다.
+- **로거 복구는 무조건 실행한다.** 1-1단계(카메라 녹화, 로봇에 bag을 만듦) 이후 어느 단계에서 실패하거나 취소돼도 8·9단계(bag 삭제, 로거 재시작)는 `finally`로 반드시 실행한다. 로거가 꺼진 채 남으면 운영 데이터가 쌓이지 않는다. 기존 툴은 이를 사람이 버튼으로 하거나 앱 종료 때 처리했다.
 - 9단계에서 로거가 `active (running)`이 아니면 결과 화면 맨 위에 빨간 경고를 띄운다.
 - **점검은 서버 작업으로 돈다.** 브라우저를 닫거나 네트워크가 끊겨도 서버는 정리 단계까지 끝낸다. 다시 접속하면 진행 상황이나 결과를 볼 수 있다.
 - 같은 로봇 IP로 동시에 두 점검이 돌지 않게 잠근다.
@@ -279,7 +279,7 @@ scripts/build_viewer.sh                                        # Lichtblick 빌�
 ```
 
 - 구조: `app/settings.py`(환경변수·비밀 정보), `app/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(`create_app` 팩토리).
-- 점검 흐름: `app/inspection.py`(`Inspection`: 5.2 단계 실행, 3단계 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/jobs.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/parsers.py`(기존 툴 파싱 함수 이식), `app/qc_parser.py`(QC 요약), `app/validation.py`(작업자 입력 검증).
+- 점검 흐름: `app/inspection.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/jobs.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/parsers.py`(기존 툴 파싱 함수 이식), `app/qc_parser.py`(QC 요약), `app/validation.py`(작업자 입력 검증).
 - 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/templates/`, `app/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/security.py`, 실행 기록은 `app/audit.py`.
 - 뷰어: `app/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
 - 흐름 판정 규칙: QC 명령이 타임아웃 등으로 실패해도 녹화는 계속한다. QC 불합격과 카메라 영상 없음은 흐름 실패가 아니라 결과로 표시한다. 캘리 토픽 publisher 0개·메시지 0개는 흐름 실패다. 로거가 다시 켜진 것을 확인하지 못하면 흐름 전체를 실패로 본다.

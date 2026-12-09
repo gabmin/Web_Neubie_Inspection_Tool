@@ -174,8 +174,10 @@ def bag_record(rest):
 
     def finish(*_):
         secs = max(time.monotonic() - started, 0.001)
+        removed = set(scenario.get("qc_removes_topics", [])) if os.path.exists(
+            os.path.join(robot_dir, "qc_ran")) else set()
         counts = {
-            t: int(scenario["msgs_per_sec"].get(t, scenario["default_msgs_per_sec"]) * secs)
+            t: 0 if t in removed else int(scenario["msgs_per_sec"].get(t, scenario["default_msgs_per_sec"]) * secs)
             for t in topics
         }
         ext = "mcap" if storage == "mcap" else "db3"

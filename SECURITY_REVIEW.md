@@ -32,10 +32,11 @@
 2. 서버: bastion에 SSH 로그인 → bastion을 거쳐 로봇에 SSH 로그인 (로봇 비밀번호 후보: 기본 → **인증 실패일 때만** 예비)
 3. 서버가 로봇에서 실행하는 명령 (모두 서버 코드의 고정 템플릿, `app/commands.py`)
    - `echo __ok__` (연결 확인)
+   - 카메라 5초 녹화: `rm -rf <bag 경로> && timeout --signal=INT 5 ros2 bag record -o <bag 경로> <카메라 토픽들>` (QC보다 먼저. R3의 qc가 카메라 영상을 만드는 서비스를 멈추기 때문)
    - `bash -ic qc` (QC 점검, 마지막 항목이 나오면 닫음). 로봇의 `qc`는 별칭이며 실행 시 `sudo systemctl start autonomy-system-monitor.service`도 한다. R2는 sudo에 비밀번호가 필요 없다(NOPASSWD)
    - `sudo systemctl stop autonomy-data-logger.service`
    - `ros2 topic info <토픽> -v` (publisher 확인)
-   - `rm -rf <bag 경로> && timeout --signal=INT 20 ros2 bag record -o <bag 경로> <토픽들>` (캘리 20초, 카메라 5초)
+   - `rm -rf <bag 경로> && timeout --signal=INT 20 ros2 bag record -o <bag 경로> <토픽들>` (캘리 20초)
    - `ros2 bag info <bag 경로>`
    - (SFTP로 bag 다운로드)
    - `rm -rf <bag 경로들>` (정리, **항상 실행**)

@@ -28,6 +28,8 @@ class Scenario:
     qc_password_retries: int = 3
     # qc에서 False로 찍을 항목 (예: "cam_fl", "imu"). 서비스명이면 현재상태가 달라진다
     qc_failures: list[str] = field(default_factory=list)
+    # qc가 실행된 뒤 사라지는 토픽 (실제 R3: qc가 autonomy-perception-2d를 멈추면 축소본 카메라 영상이 사라진다)
+    qc_removes_topics: list[str] = field(default_factory=list)
     # True면 실제 qc처럼 출력 뒤에 끝나지 않고 기다린다 (Qc_visualizer 창). False면 바로 종료
     qc_blocks_after_output: bool = True
     # 명령에 이 문자열이 들어 있으면 disconnect_after_sec 뒤 SSH 연결을 끊는다

@@ -37,6 +37,10 @@ def section(title):
     out(BAR)
 
 
+# 실제 R3 qc처럼 일부 서비스를 멈춘다 → 그 뒤로 qc_removes_topics의 토픽이 사라진다
+if sc.get("qc_removes_topics"):
+    open(os.path.join(robot_dir, "qc_ran"), "w").close()
+
 # 보드 비밀번호 확인
 board_ok = {}
 for board in ("linkpi2", "linkpi1", "linkpi3", "linkxavier"):
