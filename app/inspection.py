@@ -265,27 +265,27 @@ class Inspection:
     async def execute(self) -> Run:
         run = self.run
         self._main_task = asyncio.create_task(self._main())
+        # 결과 상태는 정리 단계까지 끝난 뒤에 바꾼다. 먼저 바꾸면 화면이 정리 도중에
+        # "점검 완료"로 넘어간다 (실제 로봇 테스트에서 발견, 2026-12-09)
         try:
             await self._main_task
-            run.status = RunStatus.DONE
+            outcome, error = RunStatus.DONE, ""
         except asyncio.CancelledError:
-            run.status = RunStatus.CANCELLED
-            run.error = "작업자가 점검을 중지했습니다."
+            outcome, error = RunStatus.CANCELLED, "작업자가 점검을 중지했습니다."
             if not run.stop_requested:
                 # 서버 종료 등 바깥에서 취소된 경우에도 정리는 시도한다
-                await self._finish()
+                await self._finish(outcome, error)
                 raise
         except StepFailed as exc:
-            run.status = RunStatus.FAILED
-            run.error = exc.message
+            outcome, error = RunStatus.FAILED, exc.message
         except Exception as exc:  # 예상 못 한 오류도 정리는 한다
-            run.status = RunStatus.FAILED
-            run.error = getattr(exc, "user_message", "점검 중 오류가 발생했습니다. 뉴빌리티 담당자에게 문의하세요.")
+            outcome = RunStatus.FAILED
+            error = getattr(exc, "user_message", "점검 중 오류가 발생했습니다. 뉴빌리티 담당자에게 문의하세요.")
             run.add_log(f"[오류] {type(exc).__name__}")
-        await self._finish()
+        await self._finish(outcome, error)
         return run
 
-    async def _finish(self) -> None:
+    async def _finish(self, outcome: RunStatus, error: str) -> None:
         run = self.run
         for step in run.steps:
             if step.status == StepStatus.RUNNING:
@@ -299,6 +299,7 @@ class Inspection:
             await self._session.close()
             self._session = None
         run.finished_at = _now()
+        run.status, run.error = outcome, error
         if run.logger_warning and run.status == RunStatus.DONE:
             run.status = RunStatus.FAILED
             run.error = LOGGER_ERROR

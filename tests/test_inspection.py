@@ -288,3 +288,20 @@ async def test_no_password_anywhere(env, manager, tmp_path):
     log = "\n".join(run.log)
     assert "[sudo] password" not in log and "Enter password" not in log
     assert "기본" not in dumped and "예비" not in dumped
+
+
+async def test_status_stays_running_until_cleanup_done(env, manager):
+    """실제 R2에서 발견: 정리(bag 삭제·로거 재시작) 도중에 화면이 '점검 완료'로 넘어가면 안 된다."""
+    robot = await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY))
+    run = manager.start("R2", IP, "203.0.113.5")
+    seen_during_cleanup = []
+    while run.status == RunStatus.RUNNING:
+        if run.step("bag_delete").status != StepStatus.PENDING or run.step("logger_start").status != StepStatus.PENDING:
+            seen_during_cleanup.append((run.step("logger_start").status, run.status))
+        await asyncio.sleep(0.005)
+    await manager.wait(run.id)
+    # 정리 중에 본 상태는 모두 '진행 중'이었다
+    assert seen_during_cleanup and all(status == RunStatus.RUNNING for _, status in seen_during_cleanup)
+    assert run.status == RunStatus.DONE
+    assert run.step("logger_start").status == StepStatus.DONE
+    assert robot.logger_state() == "running"
