@@ -35,4 +35,4 @@
   <p class="hint">점검은 약 2~3분 걸립니다. 점검 중에는 로봇을 움직이지 마세요.</p>
 </form>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='start.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='start.js') }}?v={{ static_version }}"></script>{% endblock %}

@@ -83,17 +83,38 @@
       </table>
     {% endif %}
     <details>
-      <summary>항목별 전체 결과 보기</summary>
+      <summary>항목별 전체 결과 보기 <span class="muted">({{ qc.sections | length }}개 구분)</span></summary>
+      <div class="qc-sections">
       {% for sec in qc.sections %}
-      <h3 class="sec-title">{{ "✔" if sec.ok else "✘" }} {{ sec.title }}</h3>
-      <ul class="qc-items">
-        {% for item in sec["items"] %}
-        <li class="{{ 'fail' if item.ok == false else ('ok' if item.ok else 'info') }}">
-          {{ item.label }}{% if item.detail %} — {{ item.detail }}{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
+        {% set judged = sec["items"] | rejectattr("ok", "none") | list %}
+        {% set passed = judged | selectattr("ok") | list %}
+        <details class="qc-sec {{ 'qc-sec-ok' if sec.ok else 'qc-sec-fail' }}" {% if not sec.ok %}open{% endif %}>
+          <summary>
+            <span class="pill {{ 'pill-ok' if sec.ok else 'pill-fail' }}">{{ "통과" if sec.ok else "불합격" }}</span>
+            <span class="qc-sec-title">{{ sec.title }}</span>
+            <span class="qc-count">{% if judged %}{{ passed | length }}/{{ judged | length }} 통과{% else %}정보{% endif %}</span>
+          </summary>
+          <table class="qc-table">
+            <tbody>
+            {% for item in sec["items"] %}
+              {% set parts = item.label.split(" : ", 1) %}
+              <tr class="{{ 'row-fail' if item.ok == false else '' }}">
+                <td class="qc-name">
+                  {% if parts | length == 2 %}<span class="board">{{ parts[0] }}</span>{{ parts[1] }}{% else %}{{ item.label }}{% endif %}
+                </td>
+                <td class="qc-detail">{{ item.detail }}</td>
+                <td class="qc-result">
+                  {% if item.ok == false %}<span class="pill pill-fail">불합격</span>
+                  {% elif item.ok %}<span class="pill pill-ok">통과</span>
+                  {% else %}<span class="pill pill-info">정보</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </details>
       {% endfor %}
+      </div>
     </details>
     <details>
       <summary>QC 원본 출력 보기</summary>
@@ -154,4 +175,4 @@
 
 <script type="application/json" id="snapshot">{{ snapshot | tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='run.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='run.js') }}?v={{ static_version }}"></script>{% endblock %}

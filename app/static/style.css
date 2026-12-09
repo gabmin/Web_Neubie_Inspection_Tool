@@ -83,10 +83,28 @@ h2 { font-size: 1.15rem; margin: 0 0 12px; }
 .row-fail td { color: var(--fail); font-weight: 600; }
 details { margin-top: 8px; }
 summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
-.sec-title { font-size: 1rem; margin: 12px 0 4px; }
-.qc-items { margin: 0; padding-left: 20px; font-size: .92rem; }
-.qc-items .fail { color: var(--fail); font-weight: 600; }
-.qc-items .info { color: var(--muted); }
+.qc-sections { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.qc-sec { border: 1px solid var(--line); border-radius: 8px; margin: 0; overflow: hidden; }
+.qc-sec > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; list-style: none; font-weight: 600; }
+.qc-sec > summary::-webkit-details-marker { display: none; }
+.qc-sec > summary::after { content: "▸"; margin-left: 4px; color: var(--muted); transition: transform .15s; }
+.qc-sec[open] > summary::after { transform: rotate(90deg); }
+.qc-sec-fail { border-color: #f3b6b0; }
+.qc-sec-fail > summary { background: var(--fail-bg); }
+.qc-sec-title { flex: 1; }
+.qc-count { color: var(--muted); font-size: .85rem; font-weight: 500; }
+.qc-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.qc-table td { padding: 6px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+.qc-name { width: 50%; }
+.qc-detail { color: var(--muted); }
+.qc-result { width: 1%; white-space: nowrap; text-align: right; }
+.qc-table .row-fail td { background: #fff7f6; color: var(--fail); font-weight: 600; }
+.board { display: inline-block; font-size: .75rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 0 5px; margin-right: 6px; font-weight: 500; }
+.pill { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill-ok { background: var(--ok-bg); color: var(--ok); }
+.pill-fail { background: var(--fail-bg); color: var(--fail); }
+.pill-info { background: var(--bg); color: var(--muted); }
 .cameras { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .cameras li { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 8px; }
 .cameras .ok { background: var(--ok-bg); color: var(--ok); }

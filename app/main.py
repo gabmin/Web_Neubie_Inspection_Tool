@@ -24,6 +24,10 @@ from app.viewer import LAYOUTS, viewer_url
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 templates.env.filters["ansi_segments"] = ansi_segments
+# CSS·JS 주소에 버전을 붙여, 서버를 고친 뒤 브라우저가 예전 파일을 쓰지 않게 한다
+templates.env.globals["static_version"] = int(max(
+    p.stat().st_mtime for p in (APP_DIR / "static").iterdir() if p.is_file()
+))
 
 SSE_KEEPALIVE_SEC = 15
 
