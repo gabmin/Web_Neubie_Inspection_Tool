@@ -49,7 +49,8 @@ def calib_layout(model: RobotModel) -> dict:
                 },
                 "followMode": "follow-pose",
                 # 로봇 기준 좌표(base_link) 축을 기존 RViz처럼 보이게 한다. 이름표는 숨김
-                "scene": {"transforms": {"showLabel": False, "axisScale": 3}},
+                # 배경을 검은색으로 고정한다. PC가 밝은 테마면 배경이 흰색이 되어 흰 바닥 점이 안 보인다
+                "scene": {"transforms": {"showLabel": False, "axisScale": 3}, "backgroundColor": "#000000"},
                 "transforms": {"frame:base_link": {"visible": True}},
                 "publish": {"type": "point"},
                 "imageMode": {},

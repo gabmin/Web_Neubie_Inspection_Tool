@@ -55,6 +55,8 @@
         saved.state.sidebars.left = Object.assign({}, saved.state.sidebars.left, { open: false });
         saved.state.sidebars.right = Object.assign({}, saved.state.sidebars.right, { open: false });
         localStorage.setItem(KEY, JSON.stringify(saved));
+        // PC 테마와 상관없이 뷰어를 어두운 테마로 연다 (밝은 테마에서는 흰 바닥 점이 안 보인다)
+        localStorage.setItem("studio.app-configuration.colorScheme", JSON.stringify("dark"));
       } catch (e) { /* 저장소를 못 쓰면 재생 버튼을 직접 누르면 된다 */ }
     });
   });
