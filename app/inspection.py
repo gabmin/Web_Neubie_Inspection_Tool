@@ -442,7 +442,7 @@ class Inspection:
         }
         # 영상이 없는 카메라는 흐름 실패가 아니라 카메라 이상 신호로 결과에 표시한다
         no_video = [cam.label for cam in self.model.cameras if self.run.camera_counts[cam.name] == 0]
-        return f"영상 없음: {', '.join(no_video)}" if no_video else "카메라 8대 영상 확인"
+        return f"영상 없음: {', '.join(no_video)}" if no_video else f"카메라 {len(self.model.cameras)}대 영상 확인"
 
     async def _download(self, step: Step) -> str:
         assert self._session is not None

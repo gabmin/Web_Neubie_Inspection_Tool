@@ -34,8 +34,16 @@ models:
       sudo: '\[sudo\] password'
       qc_account: '[Pp]assword\s+of\s+(\S+)\s*:'
 
-  # R3는 계정만 다르고 나머지는 R2와 같다고 가정한다 (실제 로봇 테스트 때 확인, docs/OPEN_QUESTIONS.md).
+  # R3: 실제 로봇 확인(2026-12-09). 경로·로거·토픽은 R2와 같다. depth 카메라가 없고(라이다로 바뀜)
+  # R3에만 있는 cam_fu, cam_cc는 보지 않는다(사용자 결정) → R2와 같은 일반 카메라 6대만 녹화한다.
   R3:
     <<: *r2
     label: "R3"
     ssh_user: linkorinagx
+    cameras:
+      - { name: front,   label: "전방 (Front)",    reduced: /cam_f/image/reduced/compressed,  full: /cam_f/image/compressed }
+      - { name: front_l, label: "전방 좌 (FL)",    reduced: /cam_fl/image/reduced/compressed, full: /cam_fl/image/compressed }
+      - { name: front_r, label: "전방 우 (FR)",    reduced: /cam_fr/image/reduced/compressed, full: /cam_fr/image/compressed }
+      - { name: down,    label: "하방 (Down)",     reduced: null,                             full: /cam_fd/image/compressed }
+      - { name: rear_l,  label: "후방 좌 (Rear L)", reduced: /cam_bl/image/reduced/compressed, full: /cam_bl/image/compressed }
+      - { name: rear_r,  label: "후방 우 (Rear R)", reduced: /cam_br/image/reduced/compressed, full: /cam_br/image/compressed }

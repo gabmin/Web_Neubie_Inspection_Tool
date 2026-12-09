@@ -302,3 +302,19 @@ async def test_no_password_in_pages_or_responses(env, client):
     for body in bodies:
         for secret in (PRIMARY, FALLBACK, BASTION_PW):
             assert secret not in body
+
+
+async def test_r3_six_cameras_end_to_end(env, client):
+    await env.add_robot("10.0.0.1", "linkorinagx", Scenario(password=PRIMARY))
+    r = await start(client, model="R3")
+    run_id = r.headers["location"].rsplit("/", 1)[1]
+    run = await asyncio.wait_for(client.manager.wait(run_id), 60)
+    assert run.status.value == "done", run.error
+    assert len(run.camera_counts) == 6
+    assert run.step("camera").message == "카메라 6대 영상 확인"
+    page = (await client.get(r.headers["location"])).text
+    assert "Depth L" not in page
+    camera = (await client.get(f"/runs/{run_id}/layouts/vdcheck-camera.json")).json()
+    assert len(camera["configById"]) == 6
+    pdf = await client.get(f"/runs/{run_id}/report.pdf")
+    assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"

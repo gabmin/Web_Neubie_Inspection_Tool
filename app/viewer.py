@@ -70,7 +70,7 @@ def _split(panels: list[str], direction: str):
 
 
 def camera_layout(model: RobotModel) -> dict:
-    """카메라 확인용: Image 패널 8개를 2×4 격자로 둔다."""
+    """카메라 확인용: Image 패널을 2줄 격자로 둔다 (8대 → 2×4, 6대 → 2×3)."""
     topics = model.camera_topics()
     config = {}
     ids = []
@@ -78,7 +78,7 @@ def camera_layout(model: RobotModel) -> dict:
         panel_id = f"Image!{cam.name}"
         ids.append(panel_id)
         config[panel_id] = {"imageMode": {"imageTopic": topic}, "foxglovePanelTitle": cam.label}
-    per_row = 4
+    per_row = (len(ids) + 1) // 2
     rows = [_split(ids[i:i + per_row], "row") for i in range(0, len(ids), per_row)]
     return {
         "configById": config,

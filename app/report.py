@@ -186,7 +186,7 @@ def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
         pdf.para("녹화하지 않았습니다.", color=MUTED)
 
     # ── 카메라 ──
-    cell_w = (pdf.w - pdf.l_margin - pdf.r_margin - 3 * 3) / 4
+    cell_w = (pdf.w - pdf.l_margin - pdf.r_margin - 3 * 3) / _camera_cols(model)
     pdf.h2("카메라 영상 (대표 프레임)", keep_with=2 * (cell_w * 3 / 4 + 7) + 3)
     if not run.camera_counts:
         pdf.para("카메라 영상을 녹화하지 않았습니다.", color=MUTED)
@@ -214,8 +214,13 @@ def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
     return bytes(pdf.output())
 
 
+def _camera_cols(model: RobotModel) -> int:
+    """카메라를 2줄로 나눠 놓는다 (8대 → 4칸, 6대 → 3칸)."""
+    return max(1, (len(model.cameras) + 1) // 2)
+
+
 def _camera_grid(pdf: _Pdf, run: Run, model: RobotModel, run_dir: Path) -> None:
-    cols, gap = 4, 3
+    cols, gap = _camera_cols(model), 3
     cell_w = (pdf.w - pdf.l_margin - pdf.r_margin - gap * (cols - 1)) / cols
     img_h = cell_w * 3 / 4
     cell_h = img_h + 7
