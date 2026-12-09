@@ -72,6 +72,6 @@ async def main(port: int, record_seconds: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--record-seconds", type=int, default=8, help="캘리 녹화 시간 (실제는 30초)")
+    parser.add_argument("--record-seconds", type=int, default=8, help="캘리 녹화 시간 (실제 설정은 config/models.yaml의 20초)")
     args = parser.parse_args()
     asyncio.run(main(args.port, args.record_seconds))
