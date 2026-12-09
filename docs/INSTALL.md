@@ -3,6 +3,17 @@
 > 배포 방식(호스팅 위치, HTTPS, 접근 제어)은 아직 정하지 않았다. 이 문서는 **리눅스 서버 한 대에 직접 설치**하는 기준이다.
 > 운영 전에 `SECURITY_REVIEW.md` 6장의 접근 제어를 먼저 정할 것.
 
+## 0. 현재 배포 상태 (2026-12-09)
+
+**사내망 시험 배포**: Gabmin 노트북(`gabmin-950XFG`, 사내 IP `172.16.0.47`)에서 `http://172.16.0.47:8000`.
+
+- 로그인 없음, 회사 안에서만 사용 (사용자 결정: 보안은 보안 검토 회의 뒤에 정한다). 외부에 공개하지 않는다.
+- HTTP(HTTPS 아님). 뷰어(Lichtblick)는 HTTP 사내 IP에서도 동작 확인. 브라우저 콘솔의 COOP 헤더 무시 안내는 무해하다.
+- 사용자 서비스로 실행: `~/.config/systemd/user/vdcheck.service` (uvicorn `0.0.0.0:8000`, 운영 모드)
+  - 상태·재시작: `systemctl --user status vdcheck`, `systemctl --user restart vdcheck`
+  - 로그: `journalctl --user -u vdcheck -f`
+- 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(로그아웃 뒤에도 돌리려면 `loginctl enable-linger`). Wi-Fi IP가 바뀌면 주소도 바뀐다. 상시 운영·외부 공개(VD프렌즈) 때는 서버로 옮기고 접근 제어를 붙인다(AWS라면 ALB + Cognito, `SECURITY_REVIEW.md` 6장).
+
 ## 1. 필요한 것
 
 | 항목 | 내용 |
