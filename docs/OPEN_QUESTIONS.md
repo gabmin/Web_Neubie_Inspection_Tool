@@ -20,22 +20,23 @@
 ## B. 로봇에서 확인할 것
 
 R3 값은 R2와 같다고 두고 실제 로봇 테스트 때 확인한다.
+R2 실제 확인: 2026-12-09, 10.7.0.245, `scripts/robot_probe.py` (결과 `data/probe/R2_10.7.0.245_*.txt`).
 
 | # | 항목 | 확인 명령 | R2 | R3 |
 |---|---|---|---|---|
 | B1 | SSH 계정 | — | `linkxavier` | `linkorinagx` |
-| B2 | bag 저장 경로 | `ls -ld /media/link` | `/media/link` (기존 툴) | R2와 같다고 가정 |
-| B3 | 데이터 로거 서비스명 | `systemctl list-units --all \| grep -i logger` | `autonomy-data-logger.service` | R2와 같다고 가정 |
-| B4 | `qc` 명령이 무엇인지 | `type qc` | | |
-| B5 | sudo 프롬프트 문구 | `sudo -k; sudo true` | `[sudo] password` (기존 툴) | |
-| B6 | `qc` 비밀번호 프롬프트, 틀리면 몇 번 다시 묻는지 | `qc` 실행 중 확인 | `password of <계정> :` (기존 툴). 재질문 횟수 미확인 | |
-| B7 | X11 없이 `qc`가 도는지 | `env -u DISPLAY qc` | 미확인. X11이 있으면 창이 닫힐 때까지 끝나지 않음 (`docs/QC_OUTPUT.md`) | |
+| B2 | bag 저장 경로 | `ls -ld /media/link` | **확인**: `/media/link` (권한 777, 남은 공간 171G/916G) | R2와 같다고 가정 |
+| B3 | 데이터 로거 서비스명 | `systemctl list-units --all \| grep -i logger` | **확인**: `autonomy-data-logger.service` active. 기체를 껐다 켜면 자동으로 다시 켜진다(사용자) | R2와 같다고 가정 |
+| B4 | `qc` 명령이 무엇인지 | `type qc` | **확인**: 별칭 `sudo systemctl start autonomy-system-monitor.service && ros2 run robot_status_query robot_status_query_executable` | |
+| B5 | sudo 프롬프트 문구 | `sudo -n true` | **확인**: sudo 비밀번호 필요 없음(NOPASSWD) | |
+| B6 | `qc` 비밀번호 프롬프트, 틀리면 몇 번 다시 묻는지 | `qc` 실행 중 확인 | **확인**: `Enter password of linkxavier : ` **뒤에 줄바꿈**을 붙여 출력. 메인보드만 묻고 pi는 묻지 않음. 재질문 횟수는 미확인 | |
+| B7 | X11 없이 `qc`가 도는지 | `env -u DISPLAY qc` | **확인**: 화면 없이 약 29초 만에 마지막 항목까지 정상 출력. 요약 파서가 11개 섹션 모두 읽음 | |
 | B8 | 녹화 토픽 메시지 타입 | `ros2 topic info -v /combine_ground_msg` | **`sensor_msgs/msg/PointCloud2`** (표준 타입, publisher 1) | **`sensor_msgs/msg/PointCloud2`** (같음) |
-| B9 | 카메라·depth 토픽 이름 | `ros2 topic list \| grep -E 'cam_\|depth'` | | |
-| B10 | 카메라별 대역폭 | `ros2 topic bw <토픽>`, `ros2 topic hz <토픽>` | | |
-| B11 | MCAP 녹화 가능 여부 | `ros2 pkg list \| grep rosbag2_storage_mcap` | | |
-| B12 | **(신규)** ROS 2 배포판 | `echo $ROS_DISTRO` | **Galactic** (`qc` 출력으로 확인) | Galactic이 아닐 가능성 높음 (`topic info` QoS 출력 형식이 Humble 이후 형식이고 Galactic 경고가 없음). 확인 필요 |
-| B13 | **(신규)** SFTP로 bag을 받을 수 있는지 (기존 툴은 scp) | `ls /usr/lib/openssh/sftp-server` 또는 `grep -i subsystem /etc/ssh/sshd_config` | | |
+| B9 | 카메라·depth 토픽 이름 | `ros2 topic list \| grep -E 'cam_\|depth'` | **확인**: 카메라 6개는 설정과 같음. **depth `infra1` 토픽은 발행되지 않음.** 있는 것: `/depth/f{l,r}/depth/image_rect_raw/compressed` 등 | |
+| B10 | 카메라별 대역폭 | `ros2 topic bw <토픽>` | **확인** (약 15Hz): 카메라 6개 합 약 3.9MB/s(대당 37~55KB/장), depth 후보 0.18·0.34MB/s, `/combine_ground_msg` 77KB/s, `/combine_msg` 420KB/s. 점검 1회 bag 약 32MB(캘리 20초 약 10MB + 카메라 5초 약 22MB) | |
+| B11 | MCAP 녹화 가능 여부 | `ros2 pkg list \| grep rosbag2_storage_mcap` | **확인**: 없음 → 서버 변환 방식 유지 | |
+| B12 | **(신규)** ROS 2 배포판 | `echo $ROS_DISTRO` | **확인**: galactic | Galactic이 아닐 가능성 높음 (`topic info` QoS 출력 형식이 Humble 이후 형식이고 Galactic 경고가 없음). 확인 필요 |
+| B13 | **(신규)** SFTP로 bag을 받을 수 있는지 (기존 툴은 scp) | `ls /usr/lib/openssh/sftp-server` 또는 `grep -i subsystem /etc/ssh/sshd_config` | **확인**: SFTP 서버 있음, bastion 경유 SFTP 접속 성공 | |
 
 ## C. 파일
 

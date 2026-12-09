@@ -160,9 +160,12 @@ async def test_nonzero_exit_is_returned_not_raised(env, tmp_path, r2):
     assert "boom" in result.output
 
 
-async def test_qc_pi_password_falls_back_and_stops_at_last_section(env, tmp_path, r2):
-    # 메인보드는 기본 비밀번호, pi는 예비 비밀번호인 기체
-    await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY, pi_password=FALLBACK))
+@pytest.mark.parametrize("prompt_newline", [True, False])
+async def test_qc_pi_password_falls_back_and_stops_at_last_section(env, tmp_path, r2, prompt_newline):
+    # 메인보드는 기본 비밀번호, pi는 예비 비밀번호인 기체.
+    # 실제 R2 qc는 프롬프트 뒤에 줄바꿈을 붙인다(True). 줄바꿈 없는 프롬프트도 계속 지원한다(False)
+    await env.add_robot(IP, "linkxavier", Scenario(
+        password=PRIMARY, pi_password=FALLBACK, qc_prompt_newline=prompt_newline))
     async with await RobotSession.open(make_settings(env, tmp_path), r2, IP) as s:
         result = await s.run("bash -ic 'qc'", stop_when=QC_DONE, idle_timeout=10)
         assert not any("Enter password" in line for line in result.lines)

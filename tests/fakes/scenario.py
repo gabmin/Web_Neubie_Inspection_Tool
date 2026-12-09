@@ -22,6 +22,8 @@ class Scenario:
     qc_prompt_boards: list[str] = field(
         default_factory=lambda: ["linkxavier", "linkpi1", "linkpi2", "linkpi3"]
     )
+    # 실제 R2의 qc는 "Enter password of <보드> :" 뒤에 줄바꿈을 붙여 출력한다 (2026-12-09 실제 로봇 확인)
+    qc_prompt_newline: bool = True
     # qc가 같은 보드 비밀번호를 몇 번까지 묻는지 (미확인, 가정값)
     qc_password_retries: int = 3
     # qc에서 False로 찍을 항목 (예: "cam_fl", "imu"). 서비스명이면 현재상태가 달라진다

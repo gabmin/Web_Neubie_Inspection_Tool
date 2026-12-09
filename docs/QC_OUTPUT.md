@@ -38,6 +38,13 @@ Board Connection Check . .
 - 기존 툴은 이 상태에서 출력이 90초간 없어서 `[오류] SSH 명령 타임아웃`으로 끝났다. 즉 기존 툴의 QC는 매번 타임아웃으로 끝나고 있었다.
 - 웹에서는: Camera Parameter Check 섹션 결과까지 받으면 텍스트 점검이 끝난 것으로 보고 `qc` 프로세스를 정리한다. X11 없이 실행했을 때 창을 못 띄워 에러로 끝나는지, 멈추는지는 실제 로봇에서 확인한다 (OPEN_QUESTIONS B7).
 
+## 실제 로봇 확인 (R2, 2026-12-09)
+
+- `qc`는 별칭이다: `sudo systemctl start autonomy-system-monitor.service && ros2 run robot_status_query robot_status_query_executable`
+- 시작 직후 `This board is identified as xavier. (product : NEUBI-R2)`를 찍고, `Enter password of linkxavier : ` **뒤에 줄바꿈을 붙여** 출력한 뒤 입력을 기다린다. pi 보드는 묻지 않았다.
+- 화면(X11) 없이도 약 29초 만에 마지막 항목(Camera Parameter Check)까지 나온다. 구분선은 `=` 47개.
+- 요약 파서가 실제 출력의 11개 섹션을 모두 읽었다(전체 통과 기체).
+
 ## 로봇 ROS 버전
 
 `/opt/ros/galactic/bin/ros2` 경로가 찍혀 있다. R2는 **ROS 2 Galactic**이다 (지침서의 Humble은 틀림).

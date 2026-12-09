@@ -47,7 +47,11 @@ for board in ("linkpi2", "linkpi1", "linkpi3", "linkxavier"):
     board_ok[board] = False
     for _ in range(sc["qc_password_retries"]):
         try:
-            pw = getpass.getpass(f"Enter password of {board} :")
+            if sc.get("qc_prompt_newline", True):
+                out(f"Enter password of {board} : ")
+                pw = getpass.getpass("")
+            else:
+                pw = getpass.getpass(f"Enter password of {board} :")
         except EOFError:
             break
         if pw == expected:

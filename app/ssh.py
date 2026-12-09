@@ -286,6 +286,28 @@ class RobotSession:
                 on_line(line)
             return bool(stop_when and stop_when.search(line))
 
+        def answer_prompt(text: str) -> bool:
+            """비밀번호 프롬프트면 답을 보내고 True. 프롬프트 줄은 결과·화면에 넘기지 않는다."""
+            nonlocal sudo_prompts
+            if sudo_re.search(text):
+                sudo_prompts += 1
+                if sudo_prompts > MAX_SUDO_PROMPTS or sudo_retry_seen:
+                    raise PromptError("sudo rejected password")
+                process.stdin.write(self._used.get_secret_value() + "\n")
+                return True
+            if m := account_re.search(text):
+                account = m.group(1)
+                n = account_prompts.get(account, 0)
+                account_prompts[account] = n + 1
+                if n >= MAX_PROMPTS_PER_ACCOUNT:
+                    raise PromptError(f"too many password prompts for {account}")
+                order = self._account_password_order(account)
+                # 후보를 다 썼으면 빈 줄을 보내 qc가 자기 규칙대로 실패 처리하게 둔다
+                answer = order[n].get_secret_value() if n < len(order) else ""
+                process.stdin.write(answer + "\n")
+                return True
+            return False
+
         try:
             process = await self._robot.create_process(
                 command, term_type="xterm", term_size=TERM_SIZE,
@@ -307,27 +329,15 @@ class RobotSession:
                 pending += chunk
                 *complete, pending = pending.split("\n")
                 for raw_line in complete:
+                    # 실제 qc는 "Enter password of linkxavier :" 뒤에 줄바꿈을 붙여 출력한 뒤 입력을 기다린다
+                    if answer_prompt(raw_line):
+                        continue
                     if emit(raw_line):
                         result.stopped_early = True
                         return result
-                # 프롬프트는 줄바꿈 없이 입력을 기다린다
-                if sudo_re.search(pending):
-                    sudo_prompts += 1
-                    if sudo_prompts > MAX_SUDO_PROMPTS or sudo_retry_seen:
-                        raise PromptError("sudo rejected password")
-                    pending = ""  # 프롬프트 줄은 보여주지 않는다
-                    process.stdin.write(self._used.get_secret_value() + "\n")
-                elif m := account_re.search(pending):
-                    account = m.group(1)
-                    n = account_prompts.get(account, 0)
-                    account_prompts[account] = n + 1
-                    if n >= MAX_PROMPTS_PER_ACCOUNT:
-                        raise PromptError(f"too many password prompts for {account}")
-                    order = self._account_password_order(account)
-                    pending = ""  # 프롬프트 줄은 보여주지 않는다
-                    # 후보를 다 썼으면 빈 줄을 보내 qc가 자기 규칙대로 실패 처리하게 둔다
-                    answer = order[n].get_secret_value() if n < len(order) else ""
-                    process.stdin.write(answer + "\n")
+                # sudo처럼 줄바꿈 없이 입력을 기다리는 프롬프트
+                if answer_prompt(pending):
+                    pending = ""
             if pending.strip():
                 emit(pending)
             await process.wait_closed()
