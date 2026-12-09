@@ -11,15 +11,19 @@ from urllib.parse import quote, urlencode
 
 from app.models_config import RobotModel
 
-CALIB_COLORS = ["#ff9f1a", "#29b6f6", "#66bb6a", "#ef5350"]
+# 기존 RViz 화면과 같게: 첫 토픽(/combine_ground_msg) 흰색, 둘째(/combine_msg) 빨간색
+CALIB_COLORS = ["#ffffff", "#ff2020", "#29b6f6", "#66bb6a"]
+# 점이 크면 두 포인트클라우드가 뭉쳐서 캘리가 맞는지 보기 어렵다 (기존 RViz처럼 작게, 사용자 요청)
+CALIB_POINT_SIZE = 2
 
 
 def _grid_layer() -> dict:
     return {
         "grid": {
             "visible": True, "frameLocked": True, "label": "Grid", "instanceId": "grid",
-            "layerId": "foxglove.Grid", "size": 20, "divisions": 20, "lineWidth": 1,
-            "color": "#248eff55", "position": [0, 0, 0], "rotation": [0, 0, 0], "order": 1,
+            # 기존 RViz처럼 1m 칸 10×10, 옅은 회색
+            "layerId": "foxglove.Grid", "size": 10, "divisions": 10, "lineWidth": 1,
+            "color": "#a0a0a080", "position": [0, 0, 0], "rotation": [0, 0, 0], "order": 1,
         }
     }
 
@@ -29,7 +33,7 @@ def calib_layout(model: RobotModel) -> dict:
     topics = {
         # colorField를 비워 두면 Lichtblick이 무지개색(colormap)을 자동으로 골라 버린다. 토픽별 단색을 쓰려고 지정
         topic: {"visible": True, "colorMode": "flat", "flatColor": CALIB_COLORS[i % len(CALIB_COLORS)],
-                "colorField": "z", "pointSize": 3}
+                "colorField": "z", "pointSize": CALIB_POINT_SIZE}
         for i, topic in enumerate(model.calib_topics)
     }
     return {
@@ -38,13 +42,15 @@ def calib_layout(model: RobotModel) -> dict:
                 "layers": _grid_layer(),
                 "topics": topics,
                 "cameraState": {
-                    "distance": 18, "perspective": True, "phi": 55, "thetaOffset": 45,
-                    "target": [0, 0, 0], "targetOffset": [0, 0, 0], "targetOrientation": [0, 0, 0, 1],
+                    # 로봇(base_link) 앞쪽을 가까이 내려다본다
+                    "distance": 7, "perspective": True, "phi": 50, "thetaOffset": 45,
+                    "target": [1.5, 0, 0], "targetOffset": [0, 0, 0], "targetOrientation": [0, 0, 0, 1],
                     "fovy": 45, "near": 0.01, "far": 5000,
                 },
                 "followMode": "follow-pose",
-                "scene": {},
-                "transforms": {},
+                # 로봇 기준 좌표(base_link) 축을 기존 RViz처럼 보이게 한다. 이름표는 숨김
+                "scene": {"transforms": {"showLabel": False, "axisScale": 3}},
+                "transforms": {"frame:base_link": {"visible": True}},
                 "publish": {"type": "point"},
                 "imageMode": {},
             }
