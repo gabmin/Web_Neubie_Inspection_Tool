@@ -132,8 +132,8 @@
 | 하방 (Down) | `/cam_fd/image/compressed` | reduced 토픽이 없어 원본 압축 사용 |
 | 후방 좌 (Rear L) | `/cam_bl/image/reduced/compressed` | |
 | 후방 우 (Rear R) | `/cam_br/image/reduced/compressed` | |
-| Depth L | `/depth/fl/infra1/image_rect_raw/compressed` | 적외선 영상 |
-| Depth R | `/depth/fr/infra1/image_rect_raw/compressed` | 적외선 영상 |
+| Depth L | `/depth/fl/depth/image_rect_raw/compressed` | depth 영상. 적외선(`infra1`)은 실제 R2에서 발행되지 않아 바꿈(2026-12-09) |
+| Depth R | `/depth/fr/depth/image_rect_raw/compressed` | 위와 같음 |
 
 - 용량을 줄이려고 **축소본(`reduced`) 압축 토픽**을 기본으로 쓴다. 원본 압축(`/image/compressed`)으로 바꾸는 건 설정값 하나로 할 수 있게 한다.
 - 녹화 시간 기본 5초, 설정으로 조절할 수 있게 한다. 캘리 녹화(20초)와 **별도 bag**으로 저장해서 캘리 bag 크기를 키우지 않는다.

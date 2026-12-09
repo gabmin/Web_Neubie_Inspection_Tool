@@ -26,8 +26,9 @@ models:
       - { name: down,    label: "하방 (Down)",     reduced: null,                             full: /cam_fd/image/compressed }
       - { name: rear_l,  label: "후방 좌 (Rear L)", reduced: /cam_bl/image/reduced/compressed, full: /cam_bl/image/compressed }
       - { name: rear_r,  label: "후방 우 (Rear R)", reduced: /cam_br/image/reduced/compressed, full: /cam_br/image/compressed }
-      - { name: depth_l, label: "Depth L",         reduced: null,                             full: /depth/fl/infra1/image_rect_raw/compressed }
-      - { name: depth_r, label: "Depth R",         reduced: null,                             full: /depth/fr/infra1/image_rect_raw/compressed }
+      # depth: infra1 토픽은 실제 R2에서 발행되지 않아(2026-12-09 확인) depth 영상 토픽을 쓴다
+      - { name: depth_l, label: "Depth L",         reduced: null,                             full: /depth/fl/depth/image_rect_raw/compressed }
+      - { name: depth_r, label: "Depth R",         reduced: null,                             full: /depth/fr/depth/image_rect_raw/compressed }
     # PTY 비밀번호 프롬프트 (정규식). qc_account는 캡처그룹 1이 대상 계정명이다.
     prompts:
       sudo: '\[sudo\] password'

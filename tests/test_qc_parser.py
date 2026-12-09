@@ -54,3 +54,17 @@ def test_failures_detected(tmp_path):
 
 def test_empty_output_is_not_ok():
     assert not parse_qc_output([]).ok
+
+
+def test_r3_service_exemption():
+    """실제 R3 출력(2026-12-09): qc가 일부러 멈춘 서비스는 [QC 예외]로 표시되고 통과로 본다."""
+    bar = "=" * 47
+    lines = [
+        bar, "Service Check", bar,
+        "linkorinagx : autonomy-sensor-fusion-navigation-cpu-checker.service  [정상상태] \x1b[34mactive\x1b[0m  [현재상태] \x1b[31minactive\x1b[0m",
+        "linkorinagx : autonomy-perception-2d.service  [정상상태] active  [현재상태] inactive  [QC 예외]",
+        "linkorinagx : autonomy-tof-driver.service  [정상상태] active  [현재상태] active",
+    ]
+    sec = parse_qc_output(lines).sections[0]
+    assert [i.ok for i in sec.items] == [False, True, True]
+    assert sec.items[1].detail.endswith("[QC 예외]")

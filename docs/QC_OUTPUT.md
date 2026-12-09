@@ -45,6 +45,14 @@ Board Connection Check . .
 - 화면(X11) 없이도 약 29초 만에 마지막 항목(Camera Parameter Check)까지 나온다. 구분선은 `=` 47개.
 - 요약 파서가 실제 출력의 11개 섹션을 모두 읽었다(전체 통과 기체).
 
+## 실제 로봇 확인 (R3, 2026-12-09)
+
+- `qc` 별칭은 R2와 같다. 시작하면 `This board is identified as orinagx. (product : NEUBI-R3)` 뒤에 **"Stopping Process"로 `autonomy-perception-2d`, `autonomy-QC-manager`를 `sudo systemctl stop` 한다.** 비밀번호는 묻지 않는다(보드가 하나).
+- 섹션은 7개: Board Connection, Camera Connecton, Internet Connection, Service Check, Sensor Connection, Sensor Signal Reception, Camera Parameter. 약 13초.
+- 카메라: cam_f, cam_fl, cam_fr, cam_fd, cam_bl, cam_br, **cam_fu, cam_cc** (depth 카메라 없음).
+- Service Check 줄 끝에 `[QC 예외]`가 붙을 수 있다(qc가 일부러 멈춘 서비스). 상태가 달라도 통과로 본다.
+- **qc를 마지막 항목에서 닫으면 `autonomy-perception-2d`가 꺼진 채 남는다**(사전 점검 때 실제로 그렇게 됨).
+
 ## 로봇 ROS 버전
 
 `/opt/ros/galactic/bin/ros2` 경로가 찍혀 있다. R2는 **ROS 2 Galactic**이다 (지침서의 Humble은 틀림).

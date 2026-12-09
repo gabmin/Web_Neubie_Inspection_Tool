@@ -12,8 +12,11 @@ _BAR_RE = re.compile(r"^={10,}$")
 _TITLE_RE = re.compile(r"^(?P<title>.+?)\s*\.\s*\.\s*$")
 _BOOL_RE = re.compile(r"^(?P<label>.*?)\s*:?\s*(?P<value>True|False)$")
 _SERVICE_RE = re.compile(
-    r"^(?P<board>\S+)\s*:\s*(?P<service>\S+)\s+\[정상상태\]\s*(?P<normal>\S+)\s+\[현재상태\]\s*(?P<current>\S+)$"
+    r"^(?P<board>\S+)\s*:\s*(?P<service>\S+)\s+\[정상상태\]\s*(?P<normal>\S+)\s+\[현재상태\]\s*(?P<current>\S+)"
+    r"(?:\s+\[(?P<note>[^\]]+)\])?$"
 )
+# R3 qc는 자기가 일부러 멈춘 서비스에 "[QC 예외]"를 붙인다 → 상태가 달라도 통과로 본다
+_EXEMPT_NOTE = "QC 예외"
 # 판정 대상이 아닌 잡음 줄
 _NOISE_RE = re.compile(
     r"^(found device-manager\.yaml|\[INFO\]|.*DeprecationWarning|from pkg_resources|Gtk-Message)"
@@ -75,10 +78,11 @@ def parse_qc_output(lines: list[str]) -> QcSummary:
         if not line or _BAR_RE.match(line) or current is None or _NOISE_RE.match(line):
             continue
         if m := _SERVICE_RE.match(line):
-            ok = m.group("normal") == m.group("current")
+            note = m.group("note")
+            ok = m.group("normal") == m.group("current") or note == _EXEMPT_NOTE
+            detail = f"정상상태 {m.group('normal')} / 현재상태 {m.group('current')}"
             current.items.append(QcItem(
-                f"{m.group('board')} : {m.group('service')}", ok,
-                f"정상상태 {m.group('normal')} / 현재상태 {m.group('current')}",
+                f"{m.group('board')} : {m.group('service')}", ok, f"{detail} [{note}]" if note else detail,
             ))
         elif m := _BOOL_RE.match(line):
             current.items.append(QcItem(m.group("label") or current.title, m.group("value") == "True"))
