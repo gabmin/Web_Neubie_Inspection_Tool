@@ -14,7 +14,7 @@ from app.models_config import RobotModel
 # 기존 RViz 화면과 같게: 첫 토픽(/combine_ground_msg) 흰색, 둘째(/combine_msg) 빨간색
 CALIB_COLORS = ["#ffffff", "#ff2020", "#29b6f6", "#66bb6a"]
 # 점이 크면 두 포인트클라우드가 뭉쳐서 캘리가 맞는지 보기 어렵다 (기존 RViz처럼 작게, 사용자 요청)
-CALIB_POINT_SIZE = 2
+CALIB_POINT_SIZE = 1.5
 
 
 def _grid_layer() -> dict:
