@@ -38,7 +38,7 @@
   // 시작 화면에서 "최근 점검"으로 돌아올 수 있게 이 점검 주소를 기억한다
   try {
     localStorage.setItem("vdcheck.recentRun", JSON.stringify({
-      id: snap.id, robotIp: snap.robot_ip, createdAt: snap.created_at, openedAt: Date.now(),
+      id: snap.id, serial: snap.serial, robotIp: snap.robot_ip, createdAt: snap.created_at, openedAt: Date.now(),
     }));
   } catch (e) { /* 저장이 막혀 있어도 화면은 동작한다 */ }
 

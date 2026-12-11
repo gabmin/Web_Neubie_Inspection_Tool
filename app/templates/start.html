@@ -2,7 +2,7 @@
 {% block title %}로봇 점검 시작{% endblock %}
 {% block content %}
 <h1>로봇 점검</h1>
-<p class="lead">기종과 로봇 IP를 입력하고 <b>점검 시작</b>을 누르세요. QC 점검, 데이터 녹화, 정리까지 자동으로 진행됩니다.</p>
+<p class="lead">기체 시리얼 번호를 입력하고 <b>점검 시작</b>을 누르세요. QC 점검, 데이터 녹화, 정리까지 자동으로 진행됩니다.</p>
 
 <p class="alert alert-info" id="recent-run" hidden>
   최근 점검: <span id="recent-run-text"></span> <a id="recent-run-link" href="#">결과·진행 상황 보기</a>
@@ -10,29 +10,20 @@
 
 {% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
 
-<form method="post" action="/runs" class="card form" id="start-form"{% if form.model %} data-filled{% endif %}>
-  <fieldset class="field">
-    <legend>기종</legend>
-    <div class="segmented">
-      {% for code, label in models.items() %}
-      <label>
-        <input type="radio" name="model" value="{{ code }}" required
-               {% if form.model == code or (not form.model and loop.first) %}checked{% endif %}>
-        <span>{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-  </fieldset>
-
+{% if list_ready %}
+<form method="post" action="/runs" class="card form" id="start-form">
   <label class="field">
-    <span>로봇 IP</span>
-    <input name="robot_ip" inputmode="decimal" autocomplete="off" required
-           placeholder="예: 192.168.0.10" value="{{ form.robot_ip or '' }}"
-           pattern="[0-9]{1,3}(\.[0-9]{1,3}){3}">
+    <span>기체 시리얼 번호</span>
+    <input name="serial" id="serial" autocomplete="off" autocapitalize="characters" spellcheck="false"
+           required maxlength="40" placeholder="예: N15020S3" value="{{ form.serial or '' }}">
+    <small class="hint" id="serial-hint" aria-live="polite"></small>
   </label>
 
   <button type="submit" class="btn btn-primary btn-big" id="start-btn">점검 시작</button>
   <p class="hint">점검은 약 2~3분 걸립니다. 점검 중에는 로봇을 움직이지 마세요.</p>
 </form>
+{% else %}
+<p class="alert alert-error" role="alert">로봇 목록을 불러오지 못했습니다. 뉴빌리티 담당자에게 문의하세요.</p>
+{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='start.js') }}?v={{ static_version }}"></script>{% endblock %}

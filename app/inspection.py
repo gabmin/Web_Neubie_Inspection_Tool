@@ -123,6 +123,7 @@ class Run:
     logger_status: str = ""  # running / dead / failed / unknown, 정리 전이면 ""
     # 브라우저 뷰어용 MCAP: "calib"/"camera" → {"file": 파일명, "end": 마지막 메시지 시각(RFC3339)}
     viewer_files: dict[str, dict] = field(default_factory=dict)
+    serial: str = ""  # 기체 시리얼 번호 (작업자 입력). 예전 결과에는 없다
     # 결과 PDF용 카메라 대표 프레임: 카메라 name → run 폴더 안 thumbs/ 의 파일명
     thumbnails: dict[str, str] = field(default_factory=dict)
     stop_requested: bool = False
@@ -181,7 +182,7 @@ class Run:
             qc_lines=data.get("qc_lines", []), qc_summary=data.get("qc_summary"),
             calib_counts=data.get("calib_counts", {}), camera_counts=data.get("camera_counts", {}),
             logger_status=data.get("logger_status", ""), viewer_files=data.get("viewer_files", {}),
-            thumbnails=data.get("thumbnails", {}),
+            thumbnails=data.get("thumbnails", {}), serial=data.get("serial", ""),
         )
 
     def to_dict(self) -> dict:
@@ -189,6 +190,7 @@ class Run:
             "id": self.id,
             "model_code": self.model_code,
             "model_label": self.model_label,
+            "serial": self.serial,
             "robot_ip": self.robot_ip,
             "client_ip": self.client_ip,
             "created_at": self.created_at,
@@ -210,13 +212,14 @@ class Run:
         }
 
 
-def new_run(model_code: str, model: RobotModel, robot_ip: str, client_ip: str) -> Run:
+def new_run(model_code: str, model: RobotModel, robot_ip: str, client_ip: str, serial: str = "") -> Run:
     now = datetime.now().astimezone()
     return Run(
         id=secrets.token_urlsafe(16),
         model_code=model_code,
         model_label=model.label,
         robot_ip=robot_ip,
+        serial=serial,
         client_ip=client_ip,
         created_at=now.isoformat(timespec="seconds"),
         stamp=now.strftime("%Y%m%d-%H%M%S"),

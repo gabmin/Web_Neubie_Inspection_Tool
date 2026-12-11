@@ -3,10 +3,12 @@
     .venv/bin/python -m tests.fakes.dev_server            # http://127.0.0.1:8000
     .venv/bin/python -m tests.fakes.dev_server --port 8010
 
-가짜 로봇 IP (시나리오):
-    10.0.0.1 R2 정상              10.0.0.2 R2 예비 비밀번호     10.0.0.3 R2 QC 불합격·카메라 1대 영상 없음
-    10.0.0.4 R2 publisher 0개    10.0.0.5 R2 로거 재시작 실패   10.0.0.6 R2 녹화 중 연결 끊김
-    10.0.0.7 R3 정상              그 밖의 IP: 연결 불가
+가짜 기체 시리얼 (IP, 시나리오):
+    DEV1 10.0.0.1 R2 정상              DEV2 10.0.0.2 R2 예비 비밀번호
+    DEV3 10.0.0.3 R2 QC 불합격·카메라 1대 영상 없음
+    DEV4 10.0.0.4 R2 publisher 0개    DEV5 10.0.0.5 R2 로거 재시작 실패
+    DEV6 10.0.0.6 R2 녹화 중 연결 끊김  DEV7 10.0.0.7 R3 정상
+    DEV8 10.0.0.8 (로봇 없음: 연결 불가)  DEV9 IP 없음 (등록된 기체가 없습니다)
 """
 
 import argparse
@@ -43,7 +45,15 @@ async def main(port: int, record_seconds: int) -> None:
     async with FakeEnv(root / "fake", BASTION_USER, BASTION_PW) as env:
         for ip, user, scenario in ROBOTS:
             await env.add_robot(ip, user, scenario)
+        robot_list = root / "robots.csv"
+        lines = ["serial,ip_address,기체 종류"]
+        for i, (ip, user, _) in enumerate(ROBOTS, 1):
+            lines.append(f"DEV{i},{ip},{'R3' if user == 'linkorinagx' else 'R2'}")
+        lines += ["DEV8,10.0.0.8,R2", "DEV9,,R2"]
+        robot_list.write_text("\n".join(lines) + "\n", encoding="utf-8")
         os.environ.update({
+            "ROBOT_LIST_PATH": str(robot_list),
+            "ROBOT_LIST_URL": "",
             "APP_ENV": "development",
             "BASTION_HOST": "127.0.0.1",
             "BASTION_PORT": str(env.bastion.port),

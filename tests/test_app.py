@@ -9,9 +9,12 @@ def test_healthz():
     assert client.get("/healthz").json() == {"status": "ok"}
 
 
-def test_index_lists_models():
+def test_index_asks_for_serial(tmp_path):
     body = TestClient(create_app()).get("/").text
-    assert "R2" in body and "R3" in body
+    assert "로봇 목록을 불러오지 못했습니다" in body  # 목록이 없으면 시작할 수 없다
+    (tmp_path / "robots.csv").write_text("serial,ip,model\nN15020S3,10.7.0.245,R2\n", encoding="utf-8")
+    body = TestClient(create_app()).get("/").text
+    assert 'name="serial"' in body and 'name="robot_ip"' not in body
 
 
 def test_docs_disabled_in_production(monkeypatch):

@@ -130,7 +130,8 @@ def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
     pdf.h1("로봇 QC 점검 결과")
     finished = run.finished_at[11:19] if run.finished_at else "-"
     pdf.para(
-        f"기종 {run.model_label}   ·   로봇 IP {run.robot_ip}   ·   "
+        (f"시리얼 {run.serial}   ·   " if run.serial else "")
+        + f"기종 {run.model_label}   ·   로봇 IP {run.robot_ip}   ·   "
         f"{run.created_at[:10]} {run.created_at[11:19]} 시작, {finished} 종료",
         color=MUTED, size=10,
     )

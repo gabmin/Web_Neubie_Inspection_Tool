@@ -101,11 +101,12 @@ def test_rate_limiter_window():
 
 async def test_start_rate_limited(env, tmp_path):
     manager = build_manager(env, tmp_path, start_rate_limit=2)
+    manager.settings.robot_list_path.write_text("serial,ip,model\nT10-9-9-9,10.9.9.9,R2\n", encoding="utf-8")
     app = create_app(manager)
     async with client_for(app) as c:
         codes = []
         for _ in range(3):
-            r = await c.post("/runs", data={"model": "R2", "robot_ip": "10.9.9.9"}, headers=SAME_ORIGIN)
+            r = await c.post("/runs", data={"serial": "T10-9-9-9"}, headers=SAME_ORIGIN)
             codes.append(r.status_code)
             if r.status_code == 303:
                 await manager.wait(r.headers["location"].rsplit("/", 1)[1])

@@ -19,6 +19,9 @@ h2 { font-size: 1.15rem; margin: 0 0 12px; }
 
 .form .field { display: block; border: 0; padding: 0; margin: 0 0 16px; }
 .form .field > span, .form legend { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.form .field > span small { font-weight: 400; color: var(--muted); }
+.form .field > .hint { display: block; margin-top: 4px; min-height: 1.2em; }
+.hint-error { color: var(--fail); }
 .form input[type=text], .form input:not([type]), .form input[inputmode] {
   width: 100%; font-size: 1.1rem; padding: 12px; border: 1px solid #c9ced6; border-radius: 8px; }
 .segmented { display: flex; gap: 8px; }

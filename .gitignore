@@ -15,3 +15,6 @@ __pycache__/
 
 # 브라우저 뷰어 소스·빌드 (scripts/build_viewer.sh로 만든다)
 vendor/
+
+# 시리얼 번호 → IP 목록 (사내 정보, app/robots.py)
+config/robots.csv

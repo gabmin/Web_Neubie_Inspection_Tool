@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -17,6 +18,7 @@ from app.security import RateLimiter, SecurityHeadersMiddleware
 from app.jobs import InspectionManager
 from app.models_config import get_models_config
 from app.parsers import ansi_segments
+from app.robots import DEFAULT_MODEL, MODEL_ALIASES, NOT_REGISTERED, RobotDirectory, normalize_serial
 from app.settings import get_settings
 from app.validation import InputError
 from app.viewer import LAYOUTS, viewer_url
@@ -30,6 +32,15 @@ templates.env.globals["static_version"] = int(max(
 ))
 
 SSE_KEEPALIVE_SEC = 15
+
+# 앱 자체 로그(로봇 목록 갱신, 보관 기간 정리 등)를 INFO부터 서버 로그(journalctl)에 남긴다.
+# 원격 출력·비밀번호는 여기로 오지 않는다 (상세 로그는 data/runs/<id>/log.txt)
+_app_log = logging.getLogger("app")
+if not _app_log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    _app_log.addHandler(_handler)
+    _app_log.setLevel(logging.INFO)
 
 
 def _same_origin(request: Request) -> bool:
@@ -54,15 +65,24 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
     # 설정 파일이 잘못됐으면 요청을 받기 전에 바로 죽는다
     models_config = manager.models_config if manager else get_models_config()
     manager = manager or InspectionManager(settings, models_config)
-    model_choices = {code: m.label for code, m in models_config.models.items()}
+    # 시트의 기체 종류가 가리키는 기종이 config/models.yaml에 모두 있어야 한다
+    missing = ({DEFAULT_MODEL} | set(MODEL_ALIASES.values())) - set(models_config.models)
+    if missing:
+        raise RuntimeError(f"config/models.yaml에 기종이 없습니다: {sorted(missing)}")
 
+    robots = RobotDirectory(
+        settings.robot_list_path, settings.data_dir / "robots.json",
+        settings.robot_list_url, settings.robot_list_token, settings.robot_list_refresh_sec,
+    )
     start_limiter = RateLimiter(settings.start_rate_limit, settings.start_rate_window_sec)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cleanup = asyncio.create_task(manager.run_cleanup_loop())
+        robot_refresh = asyncio.create_task(robots.run_refresh_loop())
         yield
         cleanup.cancel()
+        robot_refresh.cancel()
         # 서버를 끌 때 진행 중인 점검은 정리 단계까지 끝낸다
         await manager.shutdown()
 
@@ -87,7 +107,7 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
     def render_start(request: Request, error: str = "", form: dict | None = None, status_code: int = 200):
         return templates.TemplateResponse(
             request, "start.html",
-            {"models": model_choices, "error": error, "form": form or {}},
+            {"error": error, "form": form or {}, "list_ready": robots.available},
             status_code=status_code,
         )
 
@@ -95,21 +115,36 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
     def healthz():
         return {"status": "ok"}
 
+    # 시리얼 번호로 IP·기종 찾기 (시작 화면이 IP 칸과 기종을 채우는 데 쓴다)
+    @app.get("/robots/lookup")
+    async def robot_lookup(serial: str = ""):
+        try:
+            entry = await robots.lookup(serial)
+        except InputError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        if entry is None or entry.ip is None:
+            return JSONResponse({"error": NOT_REGISTERED}, status_code=404)
+        return {"ip": entry.ip, "model": entry.model or DEFAULT_MODEL}
+
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):
         return render_start(request)
 
     # 점검 작업(asyncio 태스크)을 만들므로 async로 둔다 (동기 함수는 스레드에서 돌아 이벤트 루프가 없다)
     @app.post("/runs")
-    async def start_run(request: Request, model: str = Form(""), robot_ip: str = Form("")):
-        form = {"model": model, "robot_ip": robot_ip}
+    async def start_run(request: Request, serial: str = Form("")):
+        form = {"serial": serial}
         if not _same_origin(request):
             return render_start(request, "잘못된 요청입니다. 페이지를 새로고침한 뒤 다시 시도하세요.", form, 403)
         client_ip = request.client.host if request.client else ""
         if not start_limiter.allow(client_ip):
             return render_start(request, "점검 시작 요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.", form, 429)
         try:
-            run = manager.start(model, robot_ip, client_ip)
+            serial = normalize_serial(serial)
+            entry = await robots.lookup(serial)
+            if entry is None or entry.ip is None:
+                raise InputError(NOT_REGISTERED)
+            run = manager.start(entry.model or DEFAULT_MODEL, entry.ip, client_ip, serial)
         except InputError as exc:
             return render_start(request, str(exc), form, 400)
         return RedirectResponse(f"/runs/{run.id}", status_code=303)

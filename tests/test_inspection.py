@@ -48,6 +48,8 @@ def build_manager(env, tmp_path, calib_seconds=1, viewer_dir=None, **settings_ov
         robot_password_primary=PRIMARY, robot_password_fallback=FALLBACK,
         data_dir=tmp_path / "data",
     )
+    if "robot_list_path" not in settings_overrides:  # 개발자 PC의 config/robots.csv를 쓰지 않는다
+        settings = settings.model_copy(update={"robot_list_path": tmp_path / "robots.csv"})
     # 테스트에서는 녹화 시간을 줄인다
     base = get_models_config()
     models = {

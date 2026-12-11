@@ -10,6 +10,7 @@
     {%- else -%}점검 실패{%- endif -%}
   </h1>
   <dl class="meta">
+    {% if run.serial %}<div><dt>시리얼</dt><dd>{{ run.serial }}</dd></div>{% endif %}
     <div><dt>기종</dt><dd>{{ run.model_label }}</dd></div>
     <div><dt>로봇 IP</dt><dd>{{ run.robot_ip }}</dd></div>
     <div><dt>시작</dt><dd>{{ run.created_at[11:19] }}</dd></div>

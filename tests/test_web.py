@@ -45,15 +45,28 @@ async def client(env, tmp_path, viewer_dir):
         yield c
 
 
-async def start(client, ip="10.0.0.1", model="R2", headers=SAME_ORIGIN):
-    return await client.post("/runs", data={"model": model, "robot_ip": ip}, headers=headers)
+def register(client, ip, model="R2") -> str:
+    """시트(로봇 목록)에 기체를 올리고 시리얼을 돌려준다."""
+    path = client._transport.app.state.manager.settings.robot_list_path
+    serial = "T" + ip.replace(".", "-")
+    if not path.exists():
+        path.write_text("serial,ip_address,기체 종류\n", encoding="utf-8")
+    with path.open("a", encoding="utf-8") as f:
+        f.write(f"{serial},{ip},{model}\n")
+    return serial
+
+
+async def start(client, ip="10.0.0.1", model="R2", headers=SAME_ORIGIN, serial=None):
+    if serial is None:
+        serial = register(client, ip, model)
+    return await client.post("/runs", data={"serial": serial}, headers=headers)
 
 
 async def test_start_page(client):
+    register(client, "10.0.0.1")
     r = await client.get("/")
     assert r.status_code == 200
-    assert "점검 시작" in r.text
-    assert 'value="R2"' in r.text and 'value="R3"' in r.text
+    assert "점검 시작" in r.text and 'name="serial"' in r.text
 
 
 async def test_full_flow_pages(env, client):
@@ -142,13 +155,18 @@ async def test_csrf_rejected(client):
     assert not client.manager.runs
 
 
-@pytest.mark.parametrize("ip, message", [
-    ("1.2.3", "로봇 IP 형식이 올바르지 않습니다"),
-    ("10.0.0.1; reboot", "로봇 IP 형식이 올바르지 않습니다"),
-    ("<script>alert(1)</script>", "로봇 IP 형식이 올바르지 않습니다"),
+@pytest.mark.parametrize("serial, message", [
+    ("1.2.3", "시리얼 번호 형식이 올바르지 않습니다"),
+    ("N1; reboot", "시리얼 번호 형식이 올바르지 않습니다"),
+    ("<script>alert(1)</script>", "시리얼 번호 형식이 올바르지 않습니다"),
+    ("N99999Z9", "등록된 기체가 없습니다"),
+    ("TNOIP", "등록된 기체가 없습니다"),  # 시트에 IP가 비어 있음
 ])
-async def test_bad_input_shows_message(client, ip, message):
-    r = await start(client, ip=ip)
+async def test_bad_input_shows_message(client, serial, message):
+    register(client, "10.0.0.1")
+    path = client.manager.settings.robot_list_path
+    path.write_text(path.read_text() + "TNOIP,,R2\n", encoding="utf-8")
+    r = await start(client, serial=serial)
     assert r.status_code == 400
     assert message in r.text
     assert "<script>alert(1)</script>" not in r.text  # 다시 채워진 값도 이스케이프된다
@@ -318,3 +336,51 @@ async def test_r3_six_cameras_end_to_end(env, client):
     assert len(camera["configById"]) == 6
     pdf = await client.get(f"/runs/{run_id}/report.pdf")
     assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"
+
+
+async def test_serial_lookup(client):
+    path = client.manager.settings.robot_list_path
+    r = await client.get("/")
+    assert 'name="serial"' not in r.text and "로봇 목록을 불러오지 못했습니다" in r.text
+
+    path.write_text(
+        ",ip_address,기체 종류,비고\n"
+        "N15020S3,10.7.0.245,R2\n"
+        "NAAAKA1-1221226044,10.7.0.100,R1\n"
+        "N15032U5,10.7.0.140,R3\n"
+        "N15040U3,,R2,대시보드에서 IP 미확인\n"
+        "N15099X1,10.7.1.200,\n"
+        "N15020S3,10.7.0.246,R2\n",  # 같은 시리얼은 아래쪽 값
+        encoding="utf-8",
+    )
+    r = await client.get("/")
+    assert 'name="serial"' in r.text
+    assert 'name="model"' not in r.text and 'name="robot_ip"' not in r.text  # 기종·IP 입력은 없앴다
+
+    async def lookup(serial):
+        return await client.get("/robots/lookup", params={"serial": serial})
+
+    r = await lookup(" n15020s3 ")
+    assert r.status_code == 200 and r.json() == {"ip": "10.7.0.246", "model": "R2"}
+    assert (await lookup("NAAAKA1-1221226044")).json() == {"ip": "10.7.0.100", "model": "R2"}  # R1 → R2
+    assert (await lookup("N15032U5")).json() == {"ip": "10.7.0.140", "model": "R3"}
+    assert (await lookup("N15099X1")).json() == {"ip": "10.7.1.200", "model": "R3"}  # 종류 비면 R3
+    for missing in ("N15040U3", "N00000Z0"):  # IP 없음, 목록에 없음
+        r = await lookup(missing)
+        assert r.status_code == 404 and r.json()["error"] == "등록된 기체가 없습니다."
+    assert (await lookup("N1;rm -rf")).status_code == 400
+
+
+async def test_start_by_serial(env, client):
+    await env.add_robot("10.0.0.7", "linkorinagx", Scenario(password=PRIMARY))
+    client.manager.settings.robot_list_path.write_text(
+        "serial,ip_address,기체 종류\nn15032u5,10.0.0.7,\n", encoding="utf-8")  # 종류가 비면 R3
+    r = await start(client, serial="N15032U5")
+    assert r.status_code == 303
+    run_id = r.headers["location"].rsplit("/", 1)[1]
+    run = client.manager.get(run_id)
+    assert (run.serial, run.model_code, run.robot_ip) == ("N15032U5", "R3", "10.0.0.7")
+    await asyncio.wait_for(client.manager.wait(run_id), 60)
+    page = (await client.get(r.headers["location"])).text
+    assert "N15032U5" in page
+    assert client.manager.audit.recent()[0]["serial"] == "N15032U5"

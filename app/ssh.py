@@ -54,7 +54,7 @@ class BastionUnreachable(SSHLayerError):
 
 
 class RobotUnreachable(SSHLayerError):
-    user_message = "로봇에 연결할 수 없습니다. IP와 로봇 전원을 확인하세요."
+    user_message = "로봇에 연결할 수 없습니다. 로봇 전원과 네트워크를 확인하세요."
 
 
 class RobotAuthError(SSHLayerError):

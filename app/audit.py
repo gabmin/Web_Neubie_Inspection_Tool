@@ -47,6 +47,10 @@ class AuditLog:
         self._lock = threading.Lock()
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
+            # 시리얼 번호 열은 나중에 생겼다 (2026-12-11). 예전 DB에는 열을 더한다
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
+            if "serial" not in cols:
+                conn.execute("ALTER TABLE runs ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -56,8 +60,9 @@ class AuditLog:
     def record_start(self, run: Run) -> None:
         with self._lock, self._connect() as conn:
             conn.execute(
-                "INSERT INTO runs (id, created_at, client_ip, model, robot_ip, status) VALUES (?, ?, ?, ?, ?, ?)",
-                (run.id, run.created_at, run.client_ip, run.model_code, run.robot_ip, run.status.value),
+                "INSERT INTO runs (id, created_at, client_ip, model, serial, robot_ip, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (run.id, run.created_at, run.client_ip, run.model_code, run.serial, run.robot_ip,
+                 run.status.value),
             )
 
     def record_finish(self, run: Run) -> None:
@@ -97,7 +102,7 @@ def _main() -> None:
     for r in AuditLog(get_settings().data_dir / "audit.db").recent(args.limit):
         warn = "  [로거 경고]" if r["logger_warning"] else ""
         qc = {None: "QC 없음", 1: "QC 통과", 0: "QC 불합격"}[r["qc_ok"]]
-        print(f"{r['created_at']}  {r['model']:3} {r['robot_ip']:15}  접속 {r['client_ip']:15}  "
+        print(f"{r['created_at']}  {r['model']:3} {r['serial'] or '-':20} {r['robot_ip']:15}  접속 {r['client_ip']:15}  "
               f"{r['status']:9}  {qc}  로거 {r['logger_status'] or '-'}{warn}")
         if r["error"]:
             print(f"    {r['error']}")

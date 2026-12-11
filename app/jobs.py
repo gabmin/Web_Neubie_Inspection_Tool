@@ -48,7 +48,7 @@ class InspectionManager:
     def runs_dir(self):
         return self.settings.data_dir / "runs"
 
-    def start(self, model_code: str, robot_ip: str, client_ip: str) -> Run:
+    def start(self, model_code: str, robot_ip: str, client_ip: str, serial: str = "") -> Run:
         model_code = validate_model_code(model_code, list(self.models_config.models))
         robot_ip = validate_robot_ip(robot_ip)
         # 같은 로봇 IP로 두 점검이 동시에 돌지 않게 잠근다
@@ -57,7 +57,7 @@ class InspectionManager:
         if len(self._tasks) >= self.settings.max_concurrent_runs:
             raise ServerBusy("지금 진행 중인 점검이 많습니다. 잠시 뒤 다시 시도하세요.")
         model = self.models_config.models[model_code]
-        run = new_run(model_code, model, robot_ip, client_ip)
+        run = new_run(model_code, model, robot_ip, client_ip, serial)
         inspection = self._factory(run, self.settings, model, timings=self.timings)
         self.audit.record_start(run)
         self._busy_ips.add(robot_ip)
