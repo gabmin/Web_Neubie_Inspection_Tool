@@ -136,7 +136,7 @@
 | Depth R | `/depth/fr/depth/image_rect_raw/compressed` | 위와 같음 |
 
 - **R3는 depth 카메라가 없다**(라이다로 바뀜). R3는 위 표에서 Depth L·R을 뺀 6대만 녹화한다(사용자 결정, 2026-12-09). 화면·PDF의 카메라 칸은 대수에 맞춰 2줄로 놓는다(8대 2×4, 6대 2×3).
-- R3 `qc`는 시작할 때 `autonomy-perception-2d`를 멈추고, 마지막 항목에서 닫으면 꺼진 채 남는다. 따로 다시 켜라는 지시가 없으므로 다시 켜지 않는다(사용자 결정, 2026-12-09).
+- R3 `qc`는 시작할 때 `autonomy-perception-2d`·`autonomy-QC-manager`를 멈추고, 원래는 종료 신호를 받으면 스스로 다시 켜지만(QC 사양서 REQ-QC-02) 이 앱은 마지막 항목에서 채널을 닫아 qc가 다시 켜지 못한다. 그래서 **평소 켜져 있어야 하는 perception-2d는 앱이 켠다**: 점검 시작 때(카메라 녹화 전, 켰으면 15초 기다림)와 qc 뒤(중지·끊김이면 정리 단계)에 꺼져 있으면 `sudo systemctl start`(사용자 결정, 2026-12-11. 앞서 다른 qc가 꺼 둔 채 남아 카메라 5대가 영상 없음으로 나온 일이 있었다). QC-manager는 평소 꺼져 있어야 하므로 건드리지 않는다. 대상은 `config/models.yaml`의 `ensure_active_services`. 실패해도 흐름은 계속하고 상세 로그에만 남긴다.
 - 용량을 줄이려고 **축소본(`reduced`) 압축 토픽**을 기본으로 쓴다. 원본 압축(`/image/compressed`)으로 바꾸는 건 설정값 하나로 할 수 있게 한다.
 - 녹화 시간 기본 5초, 설정으로 조절할 수 있게 한다. 캘리 녹화(20초)와 **별도 bag**으로 저장해서 캘리 bag 크기를 키우지 않는다.
 - 녹화 후 `ros2 bag info`로 토픽별 메시지 수를 검증한다. 0개인 카메라는 결과 화면에 "영상 없음"으로 빨갛게 표시한다. 그 자체로 카메라 이상 신호다.
@@ -286,6 +286,7 @@ scripts/build_viewer.sh                                        # Lichtblick 빌�
 - 시리얼 번호 → IP·기종: `app/robots.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`scripts/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). `GET /robots/lookup?serial=`. `POST /runs`는 `serial`만 받고 서버가 목록에서 IP·기종을 찾는다. `/robots/lookup`은 시작 화면이 "R2 · IP"를 미리 보여주는 데 쓴다. 시리얼은 `Run.serial`, 결과 화면, PDF, 실행 기록에 남는다.
 - 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/templates/`, `app/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/security.py`, 실행 기록은 `app/audit.py`.
 - 뷰어: `app/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
+- QC 예외: R3 qc가 `[QC 예외]`를 붙인 서비스와 `config/models.yaml`의 `qc_exempt_services`(Confluence QC 기능 사양서 표 8-1 그대로: R2 magnetometer-calibration·cpu-checker, R3는 여기에 perception-2d)는 상태가 달라도 통과, 화면·PDF에 "QC 예외"로 표시(사용자 결정, 2026-12-11).
 - 흐름 판정 규칙: QC 명령이 타임아웃 등으로 실패해도 녹화는 계속한다. QC 불합격과 카메라 영상 없음은 흐름 실패가 아니라 결과로 표시한다. 캘리 토픽 publisher 0개·메시지 0개는 흐름 실패다. 로거가 다시 켜진 것을 확인하지 못하면 흐름 전체를 실패로 본다.
 - `RobotSession.run`은 원격 종료코드가 0이 아니어도 예외를 내지 않고 `exit_status`로 돌려준다. 예외는 연결·인증·타임아웃·프롬프트 문제일 때만 나고, 모두 `user_message`(작업자용 문장)를 가진다.
 - `config/models.yaml`의 값은 원격 셸 명령에 들어간다. 새 필드를 추가하면 `models_config.py`에 형식 검증도 같이 넣는다.

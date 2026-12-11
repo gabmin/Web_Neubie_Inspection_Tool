@@ -39,7 +39,13 @@ def section(title):
 
 # 실제 R3 qc처럼 일부 서비스를 멈춘다 → 그 뒤로 qc_removes_topics의 토픽이 사라진다
 if sc.get("qc_removes_topics"):
-    open(os.path.join(robot_dir, "qc_ran"), "w").close()
+    services_path = os.path.join(robot_dir, "services.json")
+    try:
+        services = json.load(open(services_path))
+    except FileNotFoundError:
+        services = {}
+    services.update({"autonomy-perception-2d.service": "inactive", "autonomy-QC-manager.service": "inactive"})
+    json.dump(services, open(services_path, "w"))
 
 # 보드 비밀번호 확인
 board_ok = {}

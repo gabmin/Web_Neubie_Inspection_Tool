@@ -24,7 +24,7 @@ IP = "10.0.0.1"
 FAST = Timings(
     connect_check_idle=5, qc_idle=5, qc_total=15, logger_idle=5, publishers_idle=5,
     record_margin=5, bag_info_idle=5, delete_idle=5,
-    cleanup_reconnect_attempts=2, cleanup_reconnect_delay=0.2,
+    cleanup_reconnect_attempts=2, cleanup_reconnect_delay=0.2, service_start_wait=0.1,
 )
 
 
@@ -341,3 +341,62 @@ async def test_disconnect_during_camera_stops_and_cleans_up(env, manager):
     assert run.step("qc").status == StepStatus.SKIPPED
     assert run.step("bag_delete").status == StepStatus.DONE
     assert list(robot.media_dir.iterdir()) == []
+
+
+async def test_r3_perception_2d_started_after_qc(env, manager):
+    """R3 qc는 perception-2d·QC-manager를 멈춘다. 평소 켜져 있어야 하는 perception-2d만 qc 뒤에 켠다
+    (QC-manager는 평소 꺼져 있어야 하므로 그대로 둔다. 사용자 결정 2026-12-11)."""
+    reduced = [t for t in manager.models_config.models["R3"].camera_topics() if "reduced" in t]
+    robot = await env.add_robot(IP, "linkorinagx", Scenario(password=PRIMARY, qc_removes_topics=reduced))
+    run = await run_check(manager, model="R3")
+    assert run.status == RunStatus.DONE, run.error
+    assert robot.service_state("autonomy-perception-2d.service") == "active"
+    assert robot.service_state("autonomy-QC-manager.service") == "inactive"
+    cmds = robot.commands
+    qc_i = next(i for i, c in enumerate(cmds) if c.startswith("bash -ic qc"))
+    starts = [i for i, c in enumerate(cmds) if c.startswith("sudo systemctl start autonomy-perception-2d")]
+    stop_i = next(i for i, c in enumerate(cmds) if "systemctl stop" in c)
+    assert len(starts) == 1 and qc_i < starts[0] < stop_i  # 시작 때는 켜져 있었으므로 qc 뒤에만 켠다
+    assert not any("QC-manager" in c for c in cmds if c.startswith("sudo systemctl start"))
+    assert_cleaned_up(run, robot)
+
+
+async def test_r3_perception_2d_off_before_check_is_started_before_camera(env, manager):
+    """실제 R3(2026-12-11): 앞서 터미널에서 돌린 qc가 perception-2d를 꺼 둔 채 남겨 카메라 5대가 '영상 없음'."""
+    reduced = [t for t in manager.models_config.models["R3"].camera_topics() if "reduced" in t]
+    robot = await env.add_robot(IP, "linkorinagx", Scenario(password=PRIMARY, qc_removes_topics=reduced))
+    (robot.root / "services.json").write_text('{"autonomy-perception-2d.service": "inactive"}')
+    run = await run_check(manager, model="R3")
+    assert run.status == RunStatus.DONE, run.error
+    assert all(c > 0 for c in run.camera_counts.values()), run.camera_counts
+    cmds = robot.commands
+    first_start = next(i for i, c in enumerate(cmds) if c.startswith("sudo systemctl start autonomy-perception-2d"))
+    cam_i = next(i for i, c in enumerate(cmds) if "cam_" in c and "record" in c)
+    assert first_start < cam_i
+    assert robot.service_state("autonomy-perception-2d.service") == "active"
+    assert_cleaned_up(run, robot)
+
+
+async def test_r3_services_restored_when_stopped_during_qc(env, manager):
+    reduced = [t for t in manager.models_config.models["R3"].camera_topics() if "reduced" in t]
+    robot = await env.add_robot(IP, "linkorinagx", Scenario(
+        password=PRIMARY, qc_removes_topics=reduced, hang_on="bash -ic qc"))
+    run = manager.start("R3", IP, "203.0.113.5")
+    for _ in range(400):
+        if run.step("qc").status == StepStatus.RUNNING:
+            break
+        await asyncio.sleep(0.05)
+    # 멈춘 qc가 이미 perception-2d를 꺼 둔 상태를 만든다
+    (robot.root / "services.json").write_text('{"autonomy-perception-2d.service": "inactive"}')
+    manager.stop(run.id)
+    await asyncio.wait_for(manager.wait(run.id), 60)
+    assert run.status == RunStatus.CANCELLED
+    assert robot.service_state("autonomy-perception-2d.service") == "active"
+    assert_cleaned_up(run, robot)
+
+
+async def test_r2_does_not_touch_qc_services(env, manager):
+    robot = await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY))
+    run = await run_check(manager)
+    assert run.status == RunStatus.DONE, run.error
+    assert "autonomy-perception-2d" not in "\n".join(robot.commands)

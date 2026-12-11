@@ -106,6 +106,7 @@
                 <td class="qc-detail">{{ item.detail }}</td>
                 <td class="qc-result">
                   {% if item.ok == false %}<span class="pill pill-fail">불합격</span>
+                  {% elif item.ok and (item.detail or "").endswith("[QC 예외]") %}<span class="pill pill-info">QC 예외</span>
                   {% elif item.ok %}<span class="pill pill-ok">통과</span>
                   {% else %}<span class="pill pill-info">정보</span>{% endif %}
                 </td>

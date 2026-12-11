@@ -202,6 +202,8 @@ def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
             pdf.para(f"{'통과' if ok else '불합격'}  {sec['title']}", color=OK if ok else FAIL, size=10, bold=True, h=6)
             for item in sec["items"]:
                 mark = {True: "통과", False: "불합격", None: "정보"}[item["ok"]]
+                if item["ok"] and (item["detail"] or "").endswith("[QC 예외]"):
+                    mark = "QC 예외"
                 line = f"    {mark}   {item['label']}" + (f"  ({item['detail']})" if item["detail"] else "")
                 pdf.para(line, color=FAIL if item["ok"] is False else (MUTED if item["ok"] is None else TEXT),
                          size=8.5, h=4.6)

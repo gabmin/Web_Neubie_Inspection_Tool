@@ -51,7 +51,9 @@ Board Connection Check . .
 - 섹션은 7개: Board Connection, Camera Connecton, Internet Connection, Service Check, Sensor Connection, Sensor Signal Reception, Camera Parameter. 약 13초.
 - 카메라: cam_f, cam_fl, cam_fr, cam_fd, cam_bl, cam_br, **cam_fu, cam_cc** (depth 카메라 없음).
 - Service Check 줄 끝에 `[QC 예외]`가 붙을 수 있다(qc가 일부러 멈춘 서비스). 상태가 달라도 통과로 본다.
-- **qc를 마지막 항목에서 닫으면 `autonomy-perception-2d`가 꺼진 채 남는다**(사전 점검 때 실제로 그렇게 됨).
+- QC 예외 서비스의 기준은 Confluence "QC 도구(로봇 상태 점검)와 웹 QC 화면 — 기능 사양서"(AUT 2960162824) 표 8-1이다: R3 perception-2d(qc가 직접 멈춤)·magnetometer-calibration(동작 중 켜졌다 꺼짐)·cpu-checker(부팅 직후에만 실행), R2 magnetometer-calibration·cpu-checker.
+- 실제 기체의 qc는 사양서보다 예전 버전이라 R2는 꼬리표를 전혀 안 붙이고, R3도 cpu-checker에는 안 붙였다. 그래서 매번 불합격으로 나왔다(기체 3대). `config/models.yaml`의 `qc_exempt_services`에 표 8-1을 그대로 두고, 상태가 달라도 통과 + "QC 예외"로 표시한다(사용자 결정, 2026-12-11). R2에서 perception-2d가 꺼져 있으면 실제 이상이다.
+- **qc를 마지막 항목에서 닫으면 `autonomy-perception-2d`가 꺼진 채 남는다**(사전 점검 때 실제로 그렇게 됨). 사양서 REQ-QC-02상 qc는 SIGINT·SIGTERM·SIGQUIT를 받으면 두 서비스를 다시 켜지만, 채널을 닫는 것(SIGHUP)은 해당하지 않는다. 그래서 평소 켜져 있어야 하는 perception-2d는 앱이 점검 시작 때와 qc 뒤에 꺼져 있으면 켠다(QC-manager는 평소 꺼져 있어야 하므로 두지 않는다).
 
 ## 로봇 ROS 버전
 

@@ -92,6 +92,8 @@ class Timings:
     delete_idle: float = 30
     cleanup_reconnect_attempts: int = 3
     cleanup_reconnect_delay: float = 5
+    # 점검 시작 때 꺼져 있던 서비스(perception-2d)를 켰으면 카메라 토픽이 나올 때까지 기다린다
+    service_start_wait: float = 15
 
 
 class StepFailed(Exception):
@@ -350,6 +352,9 @@ class Inspection:
     async def _main(self) -> None:
         await self._step("connect", self._connect)
         self._needs_cleanup = True  # 여기서부터 로봇에 bag을 만든다
+        # 앞서 다른 qc가 perception-2d를 멈춰 두었으면 카메라 영상이 안 나온다 (실제 R3, 2026-12-11)
+        if await self._ensure_services("점검 시작"):
+            await asyncio.sleep(self.t.service_start_wait)
         await self._step_camera()
         await self._step_qc()
         await self._step("logger_stop", self._logger_stop)
@@ -374,7 +379,39 @@ class Inspection:
             raise StepFailed("로봇 응답을 확인하지 못했습니다.")
         return "연결됨"
 
+    def _parse_states(self, output: str) -> dict[str, str]:
+        return {m["unit"]: m["state"] for m in commands.SERVICE_STATE_RE.finditer(output)}
+
+    async def _ensure_services(self, when: str) -> bool:
+        """평소 켜져 있어야 하는 서비스(R3 perception-2d)가 꺼져 있으면 켠다. 켰으면 True.
+        실패해도 흐름은 계속한다(상세 로그에만 남긴다)."""
+        services = self.model.ensure_active_services
+        if not services:
+            return False
+        try:
+            await self._ensure_session()
+            states = self._parse_states(
+                (await self._remote(commands.services_state(services), self.t.logger_idle)).output)
+            off = [s for s in services if states.get(s) not in ("active", "activating")]
+            if not off:
+                return False
+            self.run.add_log(f"[{when}] 꺼져 있는 서비스를 켭니다: {', '.join(off)}")
+            states = self._parse_states(
+                (await self._remote(commands.services_start(off), self.t.logger_idle)).output)
+        except SSHLayerError as exc:
+            self.run.add_log(f"[주의] 서비스를 확인·켜기 못했습니다: {exc.user_message}")
+            return False
+        still_off = [s for s in off if states.get(s) not in ("active", "activating")]
+        if still_off:
+            self.run.add_log(f"[주의] 켰지만 실행 중이 아닙니다: {', '.join(still_off)}")
+        return True
+
     async def _step_qc(self) -> None:
+        await self._run_qc()
+        # R3 qc가 멈춘 perception-2d를 다시 켠다. qc가 중지·연결 끊김으로 여기까지 못 오면 정리 단계에서 켠다
+        await self._ensure_services("QC 뒤")
+
+    async def _run_qc(self) -> None:
         step = self._begin_step("qc")
         try:
             result = await self._remote(
@@ -391,7 +428,7 @@ class Inspection:
         # 첫 섹션 구분선(=====) 앞의 잡음(빈 줄, 셸 안내문 등)은 결과에서 뺀다
         start = next((i for i, l in enumerate(result.lines) if strip_ansi(l).strip().startswith("=====")), 0)
         self.run.qc_lines = result.lines[start:]
-        summary = parse_qc_output(result.lines)
+        summary = parse_qc_output(result.lines, self.model.qc_exempt_services)
         self.run.qc_summary = summary.to_dict()
         if not result.stopped_early:
             self._end_step(step, StepStatus.FAILED, "QC 결과를 끝까지 받지 못했습니다.")
@@ -517,6 +554,12 @@ class Inspection:
         raise last
 
     async def _cleanup(self) -> None:
+        # qc 도중 중지·연결 끊김이면 qc가 멈춘 서비스가 아직 꺼져 있다
+        if self.run.step("qc").status != StepStatus.PENDING:
+            try:
+                await self._ensure_services("정리")
+            except Exception:  # 정리의 나머지(bag 삭제, 로거 재시작)는 반드시 해야 한다
+                self.run.add_log("[주의] 서비스 켜기 중 오류")
         delete = self._begin_step("bag_delete")
         try:
             await self._ensure_session()

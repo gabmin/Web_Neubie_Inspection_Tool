@@ -59,6 +59,11 @@ class FakeRobot:
         path = self.root / "logger_state.json"
         return json.loads(path.read_text())["state"] if path.exists() else "running"
 
+    def service_state(self, unit: str) -> str:
+        path = self.root / "services.json"
+        services = json.loads(path.read_text()) if path.exists() else {}
+        return services.get(unit, "inactive" if unit == "autonomy-QC-manager.service" else "active")
+
     def prepare(self) -> None:
         self.media_dir.mkdir(parents=True, exist_ok=True)
         self.home.mkdir(parents=True, exist_ok=True)

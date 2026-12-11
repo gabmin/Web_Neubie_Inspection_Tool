@@ -59,7 +59,9 @@ class QcSummary:
         }
 
 
-def parse_qc_output(lines: list[str]) -> QcSummary:
+def parse_qc_output(lines: list[str], exempt_services=()) -> QcSummary:
+    """exempt_services: 상태가 달라도 통과로 보고 "QC 예외"로 표시할 서비스 (config/models.yaml)."""
+    exempt = set(exempt_services)
     summary = QcSummary()
     plain = [strip_ansi(line).strip() for line in lines]
     current: QcSection | None = None
@@ -79,6 +81,8 @@ def parse_qc_output(lines: list[str]) -> QcSummary:
             continue
         if m := _SERVICE_RE.match(line):
             note = m.group("note")
+            if m.group("normal") != m.group("current") and not note and m.group("service") in exempt:
+                note = _EXEMPT_NOTE
             ok = m.group("normal") == m.group("current") or note == _EXEMPT_NOTE
             detail = f"정상상태 {m.group('normal')} / 현재상태 {m.group('current')}"
             current.items.append(QcItem(
@@ -88,4 +92,9 @@ def parse_qc_output(lines: list[str]) -> QcSummary:
             current.items.append(QcItem(m.group("label") or current.title, m.group("value") == "True"))
         else:
             current.items.append(QcItem(line, None))
+    # 머리글만 있고 결과 줄이 없는 절은 점검이 안 된 것이다 (실제 R3, 2026-12-11: 보드·카메라·인터넷·센서 절이
+    # 비어 있었는데 통과로 판정됐다) → 불합격으로 본다
+    for sec in summary.sections:
+        if not sec.items:
+            sec.items.append(QcItem("결과 없음", False, "이 항목의 점검 결과가 나오지 않았습니다"))
     return summary

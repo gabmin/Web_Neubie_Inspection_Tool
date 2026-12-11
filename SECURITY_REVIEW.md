@@ -35,6 +35,7 @@
    - `echo __ok__` (연결 확인)
    - 카메라 5초 녹화: `rm -rf <bag 경로> && timeout --signal=INT 5 ros2 bag record -o <bag 경로> <카메라 토픽들>` (QC보다 먼저. R3의 qc가 카메라 영상을 만드는 서비스를 멈추기 때문)
    - `bash -ic qc` (QC 점검, 마지막 항목이 나오면 닫음). 로봇의 `qc`는 별칭이며 실행 시 `sudo systemctl start autonomy-system-monitor.service`도 한다. R2는 sudo에 비밀번호가 필요 없다(NOPASSWD)
+   - (R3만) 점검 시작 때와 qc 뒤 `systemctl is-active` / `sudo systemctl start autonomy-perception-2d.service`: 평소 켜져 있어야 하는데 R3 qc가 멈추는 서비스가 꺼져 있으면 켬. 서비스명은 `config/models.yaml`의 고정값
    - `sudo systemctl stop autonomy-data-logger.service`
    - `ros2 topic info <토픽> -v` (publisher 확인)
    - `rm -rf <bag 경로> && timeout --signal=INT 20 ros2 bag record -o <bag 경로> <토픽들>` (캘리 20초)

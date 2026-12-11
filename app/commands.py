@@ -45,6 +45,20 @@ def qc(model: RobotModel) -> str:
     return _interactive(model.qc_command)
 
 
+SERVICE_STATE_RE = re.compile(r"^(?P<unit>\S+\.service)=(?P<state>\S*)$", re.M)
+
+
+def services_state(services: list[str]) -> str:
+    """서비스마다 `<이름>=<is-active 결과>` 한 줄씩. 서비스명은 기종 설정(형식 검증됨)."""
+    return "; ".join(f"echo {_q(s)}=$(systemctl is-active {_q(s)})" for s in services) + "; true"
+
+
+def services_start(services: list[str]) -> str:
+    """서비스를 켜고 상태를 services_state 형식으로 찍는다."""
+    units = " ".join(_q(s) for s in services)
+    return f"sudo systemctl start {units}; rc=$?; {services_state(services)}; exit $rc"
+
+
 def logger_stop(model: RobotModel) -> str:
     return f"sudo systemctl stop {_q(model.data_logger_service)}"
 

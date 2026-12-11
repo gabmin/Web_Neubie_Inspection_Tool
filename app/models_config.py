@@ -71,6 +71,8 @@ class RobotModel(BaseModel):
     data_logger_service: ServiceName
     qc_command: Command
     qc_end_pattern: str
+    qc_exempt_services: list[ServiceName] = Field(default_factory=list)
+    ensure_active_services: list[ServiceName] = Field(default_factory=list)
     calib_topics: list[Topic] = Field(min_length=1)
     calib_record_seconds: int = Field(gt=0, le=300)
     camera_record_seconds: int = Field(gt=0, le=60)

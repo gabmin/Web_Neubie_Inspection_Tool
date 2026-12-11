@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""가짜 systemctl: 데이터 로거 서비스 하나의 상태만 흉내 낸다."""
+"""가짜 systemctl: 데이터 로거 서비스(status까지)와 그 밖의 서비스(is-active/start/stop)를 흉내 낸다."""
 import json
 import os
 import sys
@@ -25,9 +25,30 @@ if os.geteuid() == 0:
     pass  # 실제 루트로 돌 일은 없지만 동작은 같다
 
 if len(sys.argv) < 3:
-    print("usage: systemctl stop|start|status UNIT", file=sys.stderr)
+    print("usage: systemctl stop|start|status|is-active UNIT...", file=sys.stderr)
     sys.exit(1)
 action, unit = sys.argv[1], sys.argv[2]
+
+# 로거가 아닌 서비스: services.json에 상태를 둔다. 없으면 기본값 (QC-manager는 평소 꺼져 있다)
+OTHER_DEFAULTS = {"autonomy-QC-manager.service": "inactive"}
+services_path = os.path.join(robot_dir, "services.json")
+if unit != SERVICE and action in ("is-active", "start", "stop", "restart"):
+    try:
+        services = json.load(open(services_path))
+    except FileNotFoundError:
+        services = {}
+    rc = 0
+    for u in sys.argv[2:]:
+        if action == "is-active":
+            state = services.get(u, OTHER_DEFAULTS.get(u, "active"))
+            print(state)
+            rc = rc or (0 if state == "active" else 3)
+        else:
+            services[u] = "inactive" if action == "stop" else "active"
+    if action != "is-active":
+        json.dump(services, open(services_path, "w"))
+    sys.exit(rc)
+
 if unit != SERVICE:
     print(f"Unit {unit} could not be found.", file=sys.stderr)
     sys.exit(4 if action == "status" else 5)

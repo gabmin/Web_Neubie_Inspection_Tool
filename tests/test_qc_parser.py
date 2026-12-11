@@ -68,3 +68,36 @@ def test_r3_service_exemption():
     sec = parse_qc_output(lines).sections[0]
     assert [i.ok for i in sec.items] == [False, True, True]
     assert sec.items[1].detail.endswith("[QC 예외]")
+
+
+def test_configured_exemption_for_r2():
+    """R2 qc는 [QC 예외]를 붙이지 않는다 → config/models.yaml의 qc_exempt_services로 같은 판정을 한다."""
+    from app.models_config import get_models_config
+
+    bar = "=" * 47
+    lines = [
+        bar, "Service Check", bar,
+        "linkxavier : autonomy-sensor-fusion-navigation-magnetometer-calibration.service  [정상상태] inactive  [현재상태] active",
+        "linkxavier : autonomy-sensor-fusion-navigation-cpu-checker.service  [정상상태] active  [현재상태] inactive",
+        "linkxavier : autonomy-perception-2d.service  [정상상태] active  [현재상태] inactive",
+    ]
+    r2 = get_models_config().models["R2"]
+    sec = parse_qc_output(lines, r2.qc_exempt_services).sections[0]
+    assert [i.ok for i in sec.items] == [True, True, False]  # R2에서 perception-2d가 꺼진 건 실제 이상
+    assert sec.items[0].detail.endswith("[QC 예외]") and sec.items[1].detail.endswith("[QC 예외]")
+    r3 = get_models_config().models["R3"]
+    assert "autonomy-perception-2d.service" in r3.qc_exempt_services
+    assert [i.ok for i in parse_qc_output(lines).sections[0].items] == [False, False, False]
+
+
+def test_empty_section_is_failure():
+    """실제 R3(2026-12-11): 머리글만 있고 결과가 없는 절이 통과로 판정됐다."""
+    bar = "=" * 47
+    lines = [
+        bar, "Board Connection Check . .", bar,
+        bar, "Sensor Connection Check . .", bar,
+        "imu : True",
+    ]
+    summary = parse_qc_output(lines)
+    assert not summary.ok
+    assert [(t, i.label) for t, i in summary.failed_items] == [("Board Connection Check", "결과 없음")]

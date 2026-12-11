@@ -11,6 +11,12 @@ models:
     qc_command: qc
     # qc는 텍스트 점검 뒤 Qc_visualizer 창을 띄우고 끝나지 않는다. 이 줄이 나오면 qc를 닫는다 (docs/QC_OUTPUT.md)
     qc_end_pattern: 'camera_params\.yaml\s*:'
+    # Service Check에서 상태가 달라도 통과로 보는 서비스 ("QC 예외"로 표시). 기준은 Confluence
+    # "QC 도구(로봇 상태 점검)와 웹 QC 화면 — 기능 사양서" 표 8-1 (R3 3.2.0 / R2 2.30.0).
+    # 로봇에 깔린 qc가 그보다 예전 버전이면 [QC 예외]를 안 붙이므로 여기서 같은 판정을 한다
+    qc_exempt_services:
+      - autonomy-sensor-fusion-navigation-magnetometer-calibration.service  # 동작 중 켜졌다 꺼진다
+      - autonomy-sensor-fusion-navigation-cpu-checker.service               # 부팅 직후에만 실행된다
     # 캘리 녹화 (5.2)
     calib_topics:
       - /combine_ground_msg
@@ -40,6 +46,15 @@ models:
     <<: *r2
     label: "R3"
     ssh_user: linkorinagx
+    # 평소 켜져 있어야 하는데 R3 qc가 멈추는 서비스(사양서 REQ-QC-02). 점검 시작 때(카메라 녹화 전)와
+    # qc 뒤에 꺼져 있으면 켠다 (사용자 결정, 2026-12-11). qc가 같이 멈추는 QC-manager는 평소 꺼져 있어야
+    # 하는 서비스라 넣지 않는다
+    ensure_active_services:
+      - autonomy-perception-2d.service
+    qc_exempt_services:
+      - autonomy-perception-2d.service                                      # qc가 점검 시작 때 직접 멈춘다
+      - autonomy-sensor-fusion-navigation-magnetometer-calibration.service
+      - autonomy-sensor-fusion-navigation-cpu-checker.service
     cameras:
       - { name: front,   label: "전방 (Front)",    reduced: /cam_f/image/reduced/compressed,  full: /cam_f/image/compressed }
       - { name: front_l, label: "전방 좌 (FL)",    reduced: /cam_fl/image/reduced/compressed, full: /cam_fl/image/compressed }
