@@ -14,8 +14,8 @@
     .muted { color: #5f6368; font-size: 13px; }
     .ok { color: #137333; } .bad { color: #c5221f; } .warn { color: #b06000; }
     .hidden { display: none !important; }
-    label { display: block; font-weight: 600; margin: 16px 0 6px; }
-    input { width: 100%; font-size: 18px; padding: 10px 12px; border: 1px solid #c4c7cc; border-radius: 8px; text-transform: uppercase; }
+    #start-view label { display: block; font-weight: 600; margin: 16px 0 6px; }
+    #start-view input { width: 100%; font-size: 18px; padding: 10px 12px; border: 1px solid #c4c7cc; border-radius: 8px; text-transform: uppercase; }
     button { font-size: 16px; padding: 12px 18px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; cursor: pointer; }
     button:disabled { background: #9aa0a6; cursor: default; }
     button.secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
@@ -23,6 +23,8 @@
     button.busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
       border: 2px solid rgba(255,255,255,.5); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .card.bottom .row { margin-top: 0; }
+    .card.bottom p { margin: 10px 0 0; }
     .error { color: #c5221f; margin-top: 12px; min-height: 1em; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     td, th { text-align: left; padding: 7px 4px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
@@ -152,20 +154,27 @@
           <div class="progress"><div id="job-progress-bar" style="width:0"></div></div>
           <div id="job-progress-text" class="muted"></div>
         </div>
+        <ol id="job-next" class="next hidden">
+          <li>아래 <b>캘리 확인</b>에서 벽·바닥·전체 3장면을 각도를 맞춰 캡처합니다.</li>
+          <li><b>결과 PDF 내려받기 (캘리 포함)</b>로 저장합니다.</li>
+          <li>확인할 항목이 있으면 PDF를 뉴빌리티 담당자에게 전달합니다.</li>
+        </ol>
         <div class="row">
           <button id="pdf-btn" type="button" class="hidden">결과 PDF 받기</button>
-          <button id="calview-btn" type="button" class="hidden">캘리 확인 (3D 캡처 → PDF)</button>
           <button id="stop-btn" type="button" class="danger hidden">중지</button>
           <button id="back-btn" type="button" class="secondary">처음으로</button>
         </div>
-        <ol id="job-next" class="next hidden">
-          <li><b>결과 PDF 받기</b>로 결과를 저장합니다.</li>
-          <li><b>캘리 확인</b>에서 벽·바닥·전체 3장을 캡처하고 <b>캘리 포함 PDF</b>를 내려받습니다.</li>
-          <li>확인할 항목이 있으면 PDF를 뉴빌리티 담당자에게 전달합니다.</li>
-        </ol>
         <div id="job-error" class="error"></div>
       </div>
       <div id="job-tiles" class="tiles"></div>
+      <!-- 캘리 확인 3D (Calview.html): 결과 PDF는 여기서 캡처를 붙여 내려받는다 -->
+      <div id="calview-card" class="card hidden">
+        <h2>캘리 확인</h2>
+        <p class="muted">빨간 점은 벽(/combine_msg), 흰 점은 바닥(/combine_ground_msg)입니다. 벽과 바닥이 각각 한 줄로 곧게 보이도록
+          각도를 맞춰 세 장면을 캡처하면, 결과 PDF 맨 뒤에 붙여 내려받습니다.</p>
+        <div id="calview-root"></div>
+        <div id="calview-error" class="error"></div>
+      </div>
       <div id="result-cards"></div>
       <div class="card">
         <details id="steps-box">
@@ -173,21 +182,17 @@
           <ul id="job-steps" class="steps"></ul>
         </details>
       </div>
+      <!-- 맨 아래: 결과를 다 본 뒤 바로 내려받고 나가도록 위와 같은 버튼을 한 번 더 둔다 -->
+      <div id="job-bottom" class="card bottom hidden">
+        <div class="row">
+          <button id="bottom-pdf" type="button" class="hidden">결과 PDF 내려받기 (캘리 포함)</button>
+          <button id="bottom-back" type="button" class="secondary">처음으로</button>
+        </div>
+        <p id="bottom-msg" class="muted hidden"></p>
+      </div>
     </div>
   </section>
 
-  <!-- 캘리 확인 3D 화면 (Calview.html) -->
-  <section id="calview-view" class="hidden">
-    <div class="card">
-      <h2>캘리 확인</h2>
-      <p class="muted" id="calview-meta"></p>
-      <p class="muted">빨간 점은 벽(/combine_msg), 흰 점은 바닥(/combine_ground_msg)입니다. 세 장면을 각도를 맞춰 캡처하면
-        결과 PDF 맨 뒤에 붙여 내려받을 수 있습니다.</p>
-      <div id="calview-root"></div>
-      <div class="row"><button id="calview-back" type="button" class="secondary">결과로 돌아가기</button></div>
-      <div id="calview-error" class="error"></div>
-    </div>
-  </section>
 <? } ?>
 </main>
 
@@ -203,7 +208,7 @@
     expired: '요청이 처리되지 않았습니다'
   };
   var ACTIVE = ['queued', 'claimed', 'running'];
-  var currentJob = null, pollTimer = null, lastJob = null, calview = null;
+  var currentJob = null, pollTimer = null, lastJob = null, calview = null, calviewJob = null;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, text, cls) {
@@ -215,9 +220,7 @@
   function show(view) {
     $('start-view').classList.toggle('hidden', view !== 'start');
     $('job-view').classList.toggle('hidden', view !== 'job');
-    $('calview-view').classList.toggle('hidden', view !== 'calview');
-    document.querySelector('main').classList.toggle('wide', view === 'calview');
-    if (view !== 'calview' && calview) { calview.dispose(); calview = null; }
+    closeCalview();
   }
   function call(fn, args, ok, fail) {
     var runner = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) {
@@ -436,10 +439,20 @@
       tickTimer = setInterval(updateText, 1000);
     } else if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
 
+    // 결과 PDF는 캘리 확인에서 캡처를 붙여 내려받는다. 3D 데이터가 없을 때(만들기 실패, 점검 실패)만 PDF 버튼을 따로 둔다
+    var withCalview = job.status === 'done' && job.has_calview && job.has_report;
     $('stop-btn').classList.toggle('hidden', !active || job.stop);
-    $('pdf-btn').classList.toggle('hidden', !job.has_report);
-    $('calview-btn').classList.toggle('hidden', !(job.status === 'done' && job.has_calview && job.has_report));
-    $('job-next').classList.toggle('hidden', !(job.status === 'done' && job.has_report));
+    $('pdf-btn').classList.toggle('hidden', !job.has_report || withCalview);
+    // 맨 아래 버튼: 끝난 점검에서만. 캘리가 있으면 캘리 포함 PDF(세 장면 캡처 전에는 꺼 둠), 없으면 결과 PDF
+    $('job-bottom').classList.toggle('hidden', active);
+    $('bottom-pdf').classList.toggle('hidden', !job.has_report);
+    if (!withCalview) {
+      $('bottom-pdf').textContent = '결과 PDF 받기';
+      $('bottom-pdf').disabled = false;
+      $('bottom-msg').classList.add('hidden');
+    }
+    $('job-next').classList.toggle('hidden', !withCalview);
+    if (withCalview) openCalview(job); else closeCalview();
 
     renderTiles(job, data, v);
     renderResult(job, data, v);
@@ -575,8 +588,20 @@
     }, function (msg) { setBusy($('pdf-btn'), false); $('job-error').textContent = msg; });
   });
   $('back-btn').addEventListener('click', openStart);
+  $('bottom-back').addEventListener('click', function () { openStart(); window.scrollTo(0, 0); });
+  $('bottom-pdf').addEventListener('click', function () {
+    if (calview) calview.downloadPdf(); else $('pdf-btn').click();
+  });
+  function syncBottom(st) {  // 캘리 화면의 PDF 버튼 상태를 맨 아래 버튼에 맞춘다
+    var b = $('bottom-pdf');
+    b.textContent = '결과 PDF 내려받기 (캘리 포함)';
+    setBusy(b, st.busy);
+    b.disabled = st.busy || !st.ready;
+    $('bottom-msg').textContent = st.ready || st.busy ? '' : '위 캘리 확인에서 세 장면을 모두 캡처하면 내려받을 수 있습니다.';
+    $('bottom-msg').classList.toggle('hidden', st.ready || st.busy);
+  }
 
-  // ── 캘리 확인 (3D) ──
+  // ── 캘리 확인 (3D, 결과 화면 안) ──
   function b64ToBuffer(b64) {
     var bin = atob(b64), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -586,16 +611,25 @@
     return new Promise(function (resolve, reject) { call(fn, [id], resolve, function (m) { reject(new Error(m)); }); });
   }
   var reportName = 'QC결과.pdf';
-  $('calview-btn').addEventListener('click', function () {
-    var job = lastJob, id = currentJob;
-    if (!job) return;
-    stopPolling();
-    show('calview');
+  function closeCalview() {
+    if (calview) { calview.dispose(); calview = null; }
+    calviewJob = null;
+    $('calview-card').classList.add('hidden');
+    $('calview-root').textContent = '';
+    document.querySelector('main').classList.remove('wide');
+  }
+  function openCalview(job) {
+    if (calviewJob === job.id) return;  // 이미 열려 있다 (다시 그릴 때 3D를 새로 만들지 않는다)
+    closeCalview();
+    calviewJob = job.id;
+    var id = job.id, data = job.result || {};
+    $('calview-card').classList.remove('hidden');
+    document.querySelector('main').classList.add('wide');
     $('calview-error').textContent = '';
-    var data = job.result || {};
-    $('calview-meta').textContent = data.calview_label || job.serial;
     if (typeof window.mountCalview !== 'function') {
       $('calview-error').textContent = '3D 화면을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.';
+      $('pdf-btn').classList.remove('hidden');  // 3D가 안 되면 결과 PDF라도 받게
+      $('bottom-pdf').textContent = '결과 PDF 받기'; $('bottom-pdf').disabled = false;
       return;
     }
     calview = window.mountCalview({
@@ -609,10 +643,10 @@
           return b64ToBuffer(r.base64);
         });
       },
+      onState: syncBottom,
       pdfNameFn: function () { return reportName.replace(/\.pdf$/i, '') + '_캘리포함.pdf'; },
     });
-  });
-  $('calview-back').addEventListener('click', function () { if (currentJob) openJob(currentJob); else openStart(); });
+  }
 
   var initial = $('initial-job').getAttribute('data-job');
   if (initial) openJob(initial); else openStart();

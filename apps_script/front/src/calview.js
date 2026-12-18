@@ -7,7 +7,9 @@
 //
 // const cv = mountCalview({ root, THREE, OrbitControls, PDFLib, label,
 //                loadData: async () => ArrayBuffer(gzip), loadPdf: async () => ArrayBuffer,
-//                pdfName 또는 pdfNameFn: () => 이름 (PDF를 받은 뒤 정해질 때) })
+//                pdfName 또는 pdfNameFn: () => 이름 (PDF를 받은 뒤 정해질 때),
+//                onState: ({ ready, busy, msg }) => 버튼 상태가 바뀔 때 (선택, 화면 아래 버튼과 맞추기) })
+// cv.downloadPdf()  // 이 화면의 [결과 PDF 내려받기]와 같은 동작 (다른 곳의 버튼에서)
 // cv.dispose()  // 화면을 닫을 때 (그리기 반복·WebGL 정리)
 
 export function mountCalview(opts) {
@@ -28,9 +30,9 @@ export function mountCalview(opts) {
         <option value="live">RViz처럼 (한 장씩 재생)</option>
         <option value="stack">겹쳐 보기 (1초)</option>
       </select></label>
-      <label>점 크기 <input type="range" data-id="size" min="1" max="6" step="0.5" value="2"></label>
+      <label>점 크기 <input type="range" data-id="size" min="1" max="6" step="0.5" value="1.5"></label>
       <label><input type="checkbox" data-id="guide" checked> 보조선</label>
-      <label><input type="checkbox" data-id="grid" checked> 바닥 격자 (1 m)</label>
+      <label><input type="checkbox" data-id="grid"> 바닥 격자 (1 m)</label>
     </div>
     <div class="cv-view" data-id="view">
       <div class="cv-guide" data-id="gh"></div><div class="cv-guide cv-v" data-id="gv"></div>
@@ -39,8 +41,8 @@ export function mountCalview(opts) {
     </div>
     <div class="cv-steps" data-id="steps"></div>
     <div class="cv-bar">
-      <button type="button" class="cv-btn cv-primary" data-id="pdf" disabled>캘리 포함 PDF 내려받기</button>
-      <span class="cv-msg" data-id="msg">세 장면을 모두 캡처하면 PDF를 만들 수 있습니다.</span>
+      <button type="button" class="cv-btn cv-primary" data-id="pdf" disabled>결과 PDF 내려받기 (캘리 포함)</button>
+      <span class="cv-msg" data-id="msg">세 장면을 모두 캡처하면 결과 PDF를 내려받을 수 있습니다.</span>
     </div>`;
   const $ = (id) => root.querySelector(`[data-id="${id}"]`);
   const view = $('view'), msg = $('msg');
@@ -57,6 +59,7 @@ export function mountCalview(opts) {
   controls.enableDamping = false;
   const grid = new THREE.GridHelper(20, 20, 0x555555, 0x2a2a2a);
   grid.rotation.x = Math.PI / 2;                           // XY 평면
+  grid.visible = false;  // 기본은 끔: 켜 두면 흰 바닥 점과 겹쳐 바닥 캘리 상태가 잘 안 보인다 (사용자 결정 2026-12-18)
   scene.add(grid);
   scene.add(new THREE.AxesHelper(0.6));                    // 빨강 X(앞), 초록 Y(왼쪽), 파랑 Z(위)
 
@@ -86,7 +89,7 @@ export function mountCalview(opts) {
       for (const n of L.counts) { starts.push(acc); acc += n; }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const mat = new THREE.PointsMaterial({ color: new THREE.Color(L.color), size: 2, sizeAttenuation: false });
+      const mat = new THREE.PointsMaterial({ color: new THREE.Color(L.color), size: 1.5, sizeAttenuation: false });
       const points = new THREE.Points(geo, mat);
       scene.add(points);
       layers.push({ topic: L.topic, color: L.color, pos, starts, counts: L.counts, times: L.times, points,
@@ -182,7 +185,11 @@ export function mountCalview(opts) {
     });
     const all = STEPS.every((s) => captures[s.key]);
     $('pdf').disabled = !all;
-    msg.textContent = all ? '세 장면 캡처 완료. PDF를 내려받을 수 있습니다.' : '세 장면을 모두 캡처하면 PDF를 만들 수 있습니다.';
+    msg.textContent = all ? '세 장면 캡처 완료. 결과 PDF를 내려받으세요.' : '세 장면을 모두 캡처하면 결과 PDF를 내려받을 수 있습니다.';
+    notify(false);
+  }
+  function notify(busy) {
+    if (opts.onState) opts.onState({ ready: !$('pdf').disabled, busy, msg: msg.textContent });
   }
 
   // 화면 그대로 + 아래 제목 띠. 글자를 그림에 넣어 PDF에 한글 폰트가 필요 없게 한다
@@ -208,7 +215,8 @@ export function mountCalview(opts) {
   // 결과 PDF 맨 뒤에 캡처 3장을 한 쪽으로 붙인다
   $('pdf').onclick = async () => {
     const btn = $('pdf');
-    btn.disabled = true; msg.textContent = 'PDF 만드는 중...';
+    if (btn.disabled) return;
+    btn.disabled = true; msg.textContent = 'PDF 만드는 중...'; notify(true);
     try {
       const pdf = await PDFLib.PDFDocument.load(await opts.loadPdf());
       const { width: PW, height: PH } = pdf.getPage(0).getSize();
@@ -232,7 +240,7 @@ export function mountCalview(opts) {
       msg.textContent = 'PDF를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.';
       console.error(e);
     }
-    btn.disabled = false;
+    btn.disabled = false; notify(false);
   };
 
   // ── 옵션 ──────────────────────────────────────────
@@ -248,6 +256,7 @@ export function mountCalview(opts) {
 
   renderSteps();
   const handle = {
+    downloadPdf() { $('pdf').onclick(); },
     dispose() {
       alive = false;
       observer.disconnect();
