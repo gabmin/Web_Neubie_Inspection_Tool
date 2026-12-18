@@ -1,36 +1,109 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <meta charset="utf-8">
   <base target="_top">
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; margin: 0; background: #f4f5f7; color: #1d2433; }
-    main { max-width: 640px; margin: 32px auto; padding: 0 16px; }
-    .card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+    main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    main.wide { max-width: 1120px; }  /* 캘리 확인 3D 화면 */
+    .card { background: #fff; border-radius: 12px; padding: 20px 22px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
     h1 { font-size: 20px; margin: 0 0 4px; }
     h2 { font-size: 17px; margin: 0 0 12px; }
     .muted { color: #5f6368; font-size: 13px; }
     .ok { color: #137333; } .bad { color: #c5221f; } .warn { color: #b06000; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
     label { display: block; font-weight: 600; margin: 16px 0 6px; }
     input { width: 100%; font-size: 18px; padding: 10px 12px; border: 1px solid #c4c7cc; border-radius: 8px; text-transform: uppercase; }
     button { font-size: 16px; padding: 12px 18px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; cursor: pointer; }
     button:disabled { background: #9aa0a6; cursor: default; }
     button.secondary { background: #fff; color: #1a73e8; border: 1px solid #1a73e8; }
     button.danger { background: #fff; color: #c5221f; border: 1px solid #c5221f; }
+    button.busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+      border: 2px solid rgba(255,255,255,.5); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
     .error { color: #c5221f; margin-top: 12px; min-height: 1em; }
-    ul.steps { list-style: none; padding: 0; margin: 0; }
-    ul.steps li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef0f2; }
-    ul.steps li:last-child { border-bottom: 0; }
-    .badge { flex: none; width: 64px; font-size: 13px; font-weight: 600; }
-    .step-msg { color: #5f6368; font-size: 13px; }
-    .banner { border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-    .banner.bad { background: #fce8e6; } .banner.ok { background: #e6f4ea; } .banner.warn { background: #fef7e0; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
-    .recent a { color: #1a73e8; cursor: pointer; text-decoration: underline; }
-    main.wide { max-width: 1120px; }  /* 캘리 확인 3D 화면 */
+    td, th { text-align: left; padding: 7px 4px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
+
+    /* 불러오는 중 */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { display: inline-block; width: 18px; height: 18px; border: 3px solid #d2e3fc; border-top-color: #1a73e8;
+      border-radius: 50%; animation: spin .8s linear infinite; vertical-align: middle; }
+    .spinner.big { width: 36px; height: 36px; border-width: 4px; }
+    .loading { display: flex; align-items: center; gap: 10px; color: #5f6368; font-size: 14px; }
+    .loading.center { flex-direction: column; justify-content: center; padding: 48px 0; }
+
+    /* 서버 상태 */
+    .server { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 8px 12px; border-radius: 8px; background: #f1f3f4; }
+    .server .dot { width: 10px; height: 10px; border-radius: 50%; background: #9aa0a6; flex: none; }
+    .server.ok { background: #e6f4ea; color: #137333; } .server.ok .dot { background: #1e8e3e; }
+    .server.bad { background: #fce8e6; color: #c5221f; } .server.bad .dot { background: #d93025; }
+
+    /* 최근 점검 */
+    .recent-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin: 0 0 8px; border: 1px solid #e3e5e8;
+      border-radius: 10px; background: #fff; color: #1d2433; text-align: left; font-size: 15px; }
+    .recent-item:hover { border-color: #1a73e8; background: #f8fbff; }
+    .recent-item .serial { font-weight: 700; flex: 1; }
+    .pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #f1f3f4; color: #5f6368; white-space: nowrap; }
+    .pill.ok { background: #e6f4ea; color: #137333; } .pill.bad { background: #fce8e6; color: #c5221f; }
+    .pill.warn { background: #fef7e0; color: #b06000; } .pill.run { background: #e8f0fe; color: #1a73e8; }
+
+    /* 결과 맨 위 판정 */
+    .hero { display: flex; gap: 16px; align-items: flex-start; }
+    .hero .icon { flex: none; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 700; color: #fff; background: #9aa0a6; }
+    .hero.ok .icon { background: #1e8e3e; } .hero.warn .icon { background: #f9ab00; } .hero.bad .icon { background: #d93025; }
+    .hero.run .icon { background: #e8f0fe; }
+    .hero h2 { font-size: 22px; margin: 2px 0 4px; }
+    .hero ul { margin: 8px 0 0; padding-left: 18px; font-size: 15px; }
+    .alert { border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; font-weight: 700; background: #fce8e6; color: #a50e0e; border: 2px solid #d93025; }
+    .progress { height: 8px; background: #e8eaed; border-radius: 4px; overflow: hidden; margin: 12px 0 6px; }
+    .progress > div { height: 100%; background: #1a73e8; transition: width .4s; }
+    .next { margin: 14px 0 0; padding: 12px 14px 12px 32px; background: #f8f9fa; border-radius: 8px; font-size: 14px; }
+    .next li { margin: 3px 0; }
+
+    /* 요약 칸 */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .tile { background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 4px solid #9aa0a6; }
+    .tile.ok { border-top-color: #1e8e3e; } .tile.bad { border-top-color: #d93025; } .tile.warn { border-top-color: #f9ab00; }
+    .tile .name { font-size: 13px; color: #5f6368; }
+    .tile .value { font-size: 18px; font-weight: 700; margin-top: 4px; }
+    .tile .sub { font-size: 12px; color: #5f6368; margin-top: 2px; }
+
+    /* QC */
+    .qc-sec { border: 1px solid #f3c2bd; border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+    .qc-sec h3 { margin: 0; padding: 10px 12px; font-size: 14px; background: #fce8e6; color: #a50e0e; }
+    .qc-item { padding: 8px 12px; border-top: 1px solid #f6d6d2; font-size: 14px; }
+    .qc-item .detail { color: #c5221f; font-size: 13px; margin-top: 2px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #e6f4ea; color: #137333; }
+
+    /* 카메라 */
+    .cams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .cams.six { grid-template-columns: repeat(3, 1fr); }
+    .cam { border-radius: 10px; padding: 12px 8px; text-align: center; background: #e6f4ea; color: #137333; font-size: 13px; }
+    .cam b { display: block; font-size: 14px; color: #1d2433; margin-bottom: 2px; }
+    .cam.bad { background: #fce8e6; color: #c5221f; }
+    @media (max-width: 520px) { .cams, .cams.six { grid-template-columns: repeat(2, 1fr); } .hero h2 { font-size: 19px; } }
+
+    /* 진행 단계 */
+    details > summary { cursor: pointer; font-weight: 700; font-size: 15px; list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::before { content: "▸ "; color: #5f6368; }
+    details[open] > summary::before { content: "▾ "; }
+    ul.steps { list-style: none; padding: 0; margin: 10px 0 0; }
+    ul.steps li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #eef0f2; }
+    ul.steps li:last-child { border-bottom: 0; }
+    .sicon { flex: none; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center;
+      background: #e8eaed; color: #5f6368; }
+    .sicon.done { background: #1e8e3e; color: #fff; } .sicon.failed { background: #d93025; color: #fff; }
+    .sicon.running { background: transparent; }
+    .sicon.running::before { content: ""; display: block; width: 16px; height: 16px; margin: 1px; border: 3px solid #d2e3fc;
+      border-top-color: #1a73e8; border-radius: 50%; animation: spin .8s linear infinite; }
+    ul.steps li.running { font-weight: 700; }
+    .step-msg { color: #5f6368; font-size: 13px; font-weight: 400; }
   </style>
 </head>
 <body>
@@ -55,7 +128,7 @@
   <section id="start-view" class="hidden">
     <div class="card">
       <h2>점검 시작</h2>
-      <div id="server-state" class="muted">점검 서버 상태 확인 중...</div>
+      <div id="server-state" class="server"><span class="spinner"></span> 점검 서버 상태 확인 중...</div>
       <label for="serial">기체 시리얼 번호</label>
       <input id="serial" autocomplete="off" maxlength="40" placeholder="예: N15032D2">
       <div class="row"><button id="start-btn" type="button">점검 시작</button></div>
@@ -63,26 +136,44 @@
     </div>
     <div class="card recent">
       <h2>최근 점검</h2>
-      <div id="recent-list" class="muted">불러오는 중...</div>
+      <div class="muted" style="margin:-6px 0 12px">오늘 요청한 점검만 보입니다. 결과 PDF는 그날 바로 내려받아 두세요.</div>
+      <div id="recent-list"></div>
     </div>
   </section>
 
   <!-- 진행·결과 화면 -->
   <section id="job-view" class="hidden">
-    <div class="card">
-      <div id="job-banner"></div>
-      <h2 id="job-title"></h2>
-      <div id="job-meta" class="muted"></div>
-      <ul id="job-steps" class="steps"></ul>
-      <div class="row">
-        <button id="stop-btn" type="button" class="danger hidden">중지</button>
-        <button id="pdf-btn" type="button" class="hidden">결과 PDF 받기</button>
-        <button id="calview-btn" type="button" class="hidden">캘리 확인 (3D 캡처 → PDF)</button>
-        <button id="back-btn" type="button" class="secondary">처음으로</button>
+    <div id="job-loading" class="card"><div class="loading center"><span class="spinner big"></span>점검 정보를 불러오는 중...</div></div>
+    <div id="job-content" class="hidden">
+      <div id="job-alert"></div>
+      <div class="card">
+        <div id="job-hero" class="hero"></div>
+        <div id="job-progress" class="hidden">
+          <div class="progress"><div id="job-progress-bar" style="width:0"></div></div>
+          <div id="job-progress-text" class="muted"></div>
+        </div>
+        <div class="row">
+          <button id="pdf-btn" type="button" class="hidden">결과 PDF 받기</button>
+          <button id="calview-btn" type="button" class="hidden">캘리 확인 (3D 캡처 → PDF)</button>
+          <button id="stop-btn" type="button" class="danger hidden">중지</button>
+          <button id="back-btn" type="button" class="secondary">처음으로</button>
+        </div>
+        <ol id="job-next" class="next hidden">
+          <li><b>결과 PDF 받기</b>로 결과를 저장합니다.</li>
+          <li><b>캘리 확인</b>에서 벽·바닥·전체 3장을 캡처하고 <b>캘리 포함 PDF</b>를 내려받습니다.</li>
+          <li>확인할 항목이 있으면 PDF를 뉴빌리티 담당자에게 전달합니다.</li>
+        </ol>
+        <div id="job-error" class="error"></div>
       </div>
-      <div id="job-error" class="error"></div>
+      <div id="job-tiles" class="tiles"></div>
+      <div id="result-cards"></div>
+      <div class="card">
+        <details id="steps-box">
+          <summary id="steps-summary">진행 단계</summary>
+          <ul id="job-steps" class="steps"></ul>
+        </details>
+      </div>
     </div>
-    <div id="result-cards"></div>
   </section>
 
   <!-- 캘리 확인 3D 화면 (Calview.html) -->
@@ -144,58 +235,91 @@
     return isNaN(d) ? '' : d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
+  function spinnerLine(text) {
+    var d = el('div', null, 'loading');
+    d.appendChild(el('span', null, 'spinner'));
+    d.appendChild(el('span', text));
+    return d;
+  }
+  function setBusy(btn, busy) { btn.disabled = busy; btn.classList.toggle('busy', busy); }
+
   // ── 시작 화면 ──
+  var statusSeq = 0;
   function openStart() {
     stopPolling();
     currentJob = null;
     google.script.history.replace(null, {});  // 주소에서 ?job= 을 뺀다
     show('start');
     $('start-error').textContent = '';
+    // 이전 화면의 값이 잠깐 보이지 않게, 새로 받기 전에는 "확인 중"으로 되돌린다
+    var state = $('server-state');
+    state.className = 'server';
+    state.textContent = '';
+    state.appendChild(el('span', null, 'spinner'));
+    state.appendChild(el('span', '점검 서버 상태 확인 중...'));
+    $('recent-list').textContent = '';
+    $('recent-list').appendChild(spinnerLine('불러오는 중...'));
+    var seq = ++statusSeq;
     call('serverStatus', [], function (s) {
-      $('server-state').textContent = s.alive ? '점검 서버 연결됨' : '점검 서버가 꺼져 있습니다. 뉴빌리티 담당자에게 문의하세요.';
-      $('server-state').className = s.alive ? 'ok' : 'bad';
+      if (seq !== statusSeq) return;
+      state.textContent = '';
+      state.className = 'server ' + (s.alive ? 'ok' : 'bad');
+      state.appendChild(el('span', null, 'dot'));
+      state.appendChild(el('span', s.alive ? '점검 서버 연결됨' : '점검 서버가 꺼져 있습니다. 뉴빌리티 담당자에게 문의하세요.'));
+    }, function (msg) {
+      if (seq !== statusSeq) return;
+      state.className = 'server bad';
+      state.textContent = msg;
     });
-    call('myJobs', [], renderRecent, function () { $('recent-list').textContent = '불러오지 못했습니다.'; });
+    call('myJobs', [], function (jobs) { if (seq === statusSeq) renderRecent(jobs); },
+      function () { if (seq === statusSeq) $('recent-list').textContent = '불러오지 못했습니다.'; });
     var last = localStorage.getItem('vdcheck.serial');
     if (last && !$('serial').value) $('serial').value = last;
   }
+  var STATUS_PILL = { queued: 'run', claimed: 'run', running: 'run', done: 'ok', failed: 'bad', rejected: 'bad', cancelled: 'warn', expired: 'warn' };
+  var STATUS_SHORT = { queued: '대기 중', claimed: '준비 중', running: '점검 중', done: '완료', failed: '실패',
+    cancelled: '중지', rejected: '시작 못 함', expired: '처리 안 됨' };
   function renderRecent(jobs) {
     var box = $('recent-list');
     box.textContent = '';
-    if (!jobs.length) { box.textContent = '아직 없습니다.'; return; }
-    var table = el('table');
+    if (!jobs.length) { box.appendChild(el('div', '아직 없습니다.', 'muted')); return; }
     jobs.forEach(function (j) {
-      var tr = el('tr');
-      var a = el('a', j.serial);
-      a.addEventListener('click', function () { openJob(j.id); });
-      var td = el('td'); td.appendChild(a); tr.appendChild(td);
-      tr.appendChild(el('td', fmtTime(j.created_at)));
-      tr.appendChild(el('td', STATUS_TEXT[j.status] || j.status));
-      table.appendChild(tr);
+      var b = el('button', null, 'recent-item');
+      b.type = 'button';
+      b.appendChild(el('span', j.serial, 'serial'));
+      b.appendChild(el('span', fmtTime(j.created_at), 'muted'));
+      b.appendChild(el('span', STATUS_SHORT[j.status] || j.status, 'pill ' + (STATUS_PILL[j.status] || '')));
+      b.addEventListener('click', function () { openJob(j.id); });
+      box.appendChild(b);
     });
-    box.appendChild(table);
   }
   $('start-btn').addEventListener('click', function () {
     var serial = $('serial').value.trim().toUpperCase();
     if (!serial) { $('start-error').textContent = '시리얼 번호를 입력하세요.'; return; }
-    $('start-btn').disabled = true;
+    setBusy($('start-btn'), true);
     $('start-error').textContent = '';
     call('requestCheck', [serial], function (r) {
-      $('start-btn').disabled = false;
+      setBusy($('start-btn'), false);
       localStorage.setItem('vdcheck.serial', serial);
       openJob(r.id);
     }, function (msg) {
-      $('start-btn').disabled = false;
+      setBusy($('start-btn'), false);
       $('start-error').textContent = msg;
     });
   });
   $('serial').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('start-btn').click(); });
 
   // ── 진행·결과 화면 ──
+  var stepsOpen = null, tickTimer = null;
   function openJob(id) {
+    stopPolling();
     show('job');
+    // 이전 점검 내용을 지우고 불러오는 중 표시 (새 내용이 오기 전에 옛 결과가 보이지 않게)
+    $('job-loading').classList.remove('hidden');
+    $('job-content').classList.add('hidden');
     $('job-error').textContent = '';
-    $('result-cards').textContent = '';
+    stepsOpen = null;
+    lastJob = null;
     google.script.history.replace(null, { job: id });  // 새로고침해도 이 점검을 다시 연다
     currentJob = id;
     refresh();
@@ -204,57 +328,160 @@
     var id = currentJob;
     call('getJob', [id], function (job) {
       if (id !== currentJob) return;
+      $('job-error').textContent = '';
       renderJob(job);
+      $('job-loading').classList.add('hidden');
+      $('job-content').classList.remove('hidden');
       stopPolling();
       if (ACTIVE.indexOf(job.status) >= 0) pollTimer = setTimeout(refresh, POLL_MS);
     }, function (msg) {
+      if (id !== currentJob) return;
+      if (!lastJob) {  // 처음 불러오기에 실패: 불러오는 중 대신 안내
+        $('job-loading').textContent = '';
+        $('job-loading').appendChild(el('div', msg, 'error'));
+        var back = el('button', '처음으로', 'secondary');
+        back.addEventListener('click', openStart);
+        $('job-loading').appendChild(back);
+        return;
+      }
       $('job-error').textContent = msg;
       stopPolling();
       pollTimer = setTimeout(refresh, POLL_MS * 2);
     });
   }
-  function stopPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+  function stopPolling() {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+  function elapsed(fromIso, toIso) {
+    var a = new Date(fromIso), b = toIso ? new Date(toIso) : new Date();
+    if (isNaN(a) || isNaN(b)) return '';
+    var sec = Math.max(0, Math.round((b - a) / 1000));
+    return Math.floor(sec / 60) + '분 ' + ('0' + (sec % 60)).slice(-2) + '초';
+  }
+
+  // 결과를 보고 판정 한 줄과 확인할 항목을 정한다
+  function verdict(job, data) {
+    var qc = data.qc_summary;
+    var failedQc = 0;
+    if (qc && qc.sections) qc.sections.forEach(function (s) { s.items.forEach(function (i) { if (i.ok === false) failedQc++; }); });
+    var noVideo = (data.cameras || []).filter(function (c) { return c.count === 0; });
+    var issues = [];
+    if (qc && qc.ok === false) issues.push(failedQc ? 'QC 불합격 항목 ' + failedQc + '개' : 'QC 불합격 항목이 있습니다');
+    if (noVideo.length) issues.push('영상이 안 나온 카메라: ' + noVideo.map(function (c) { return c.label; }).join(', '));
+    if (data.logger_warning) issues.push('데이터 로거가 다시 켜지지 않았습니다');
+    return { failedQc: failedQc, noVideo: noVideo, issues: issues };
+  }
 
   function renderJob(job) {
     var data = job.result || job.progress || {};
     var active = ACTIVE.indexOf(job.status) >= 0;
-    $('job-title').textContent = STATUS_TEXT[job.status] || job.status;
-    $('job-meta').textContent = job.serial + (data.model_label ? ' · ' + data.model_label : '') + ' · 요청 ' + fmtTime(job.created_at);
+    var steps = data.steps || [];
+    var v = verdict(job, data);
+    lastJob = job;
 
-    var banner = $('job-banner');
-    banner.textContent = '';
+    // 로거 경고: 맨 위 빨간 상자
+    var alertBox = $('job-alert');
+    alertBox.textContent = '';
     if (data.logger_warning) {
-      banner.appendChild(el('div', '데이터 로거가 다시 켜지지 않았습니다. 뉴빌리티 담당자에게 바로 알려 주세요.', 'banner bad'));
-    }
-    var msg = job.message || data.error;
-    if (msg && !active) banner.appendChild(el('div', msg, 'banner ' + (job.status === 'done' ? 'warn' : 'bad')));
-    if (job.status === 'done' && data.qc_summary) {
-      banner.appendChild(data.qc_summary.ok
-        ? el('div', 'QC 통과', 'banner ok')
-        : el('div', 'QC 불합격 항목이 있습니다. 아래 목록을 확인하세요.', 'banner bad'));
+      alertBox.appendChild(el('div', '⚠ 데이터 로거가 다시 켜지지 않았습니다. 뉴빌리티 담당자에게 바로 알려 주세요. (시리얼 ' + job.serial + ')', 'alert'));
     }
 
-    var list = $('job-steps');
-    list.textContent = '';
-    (data.steps || []).forEach(function (s) {
-      var li = el('li');
-      li.appendChild(el('span', STEP_LABEL[s.status] || s.status, 'badge ' + (STEP_CLASS[s.status] || 'muted')));
-      var body = el('div');
-      body.appendChild(el('div', s.title));
-      if (s.message) body.appendChild(el('div', s.message, 'step-msg'));
-      li.appendChild(body);
-      list.appendChild(li);
-    });
-    if (!data.steps && active) list.appendChild(el('li', '점검 서버가 요청을 가져가기를 기다리는 중입니다.', 'muted'));
+    // 판정
+    var hero = $('job-hero');
+    hero.textContent = '';
+    var kind, icon, title, sub = [];
+    var meta = job.serial + (data.model_label ? ' · ' + data.model_label : '') + ' · 요청 ' + fmtTime(job.created_at);
+    if (active) {
+      kind = 'run'; icon = null;
+      title = job.status === 'queued' ? '점검 서버가 요청을 받기를 기다리는 중' : (job.status === 'claimed' ? '점검 준비 중' : '점검 중');
+      sub.push('창을 닫아도 점검은 끝까지 진행됩니다. 점검 중에는 로봇을 움직이지 마세요.');
+    } else if (job.status === 'done') {
+      if (v.issues.length) { kind = 'warn'; icon = '!'; title = '확인할 항목이 있습니다'; }
+      else { kind = 'ok'; icon = '✓'; title = '정상입니다'; sub.push('QC 통과 · 카메라 영상 정상 · 녹화 정상'); }
+    } else if (job.status === 'cancelled') {
+      kind = 'warn'; icon = '■'; title = '점검을 중지했습니다';
+      if (job.message || data.error) sub.push(job.message || data.error);
+    } else {
+      kind = 'bad'; icon = '✕'; title = STATUS_TEXT[job.status] || '점검 실패';
+      sub.push(job.message || data.error || '뉴빌리티 담당자에게 문의하세요.');
+    }
+    hero.className = 'hero ' + kind;
+    var ic = el('div', icon, 'icon');
+    if (kind === 'run') ic.appendChild(el('span', null, 'spinner big'));
+    hero.appendChild(ic);
+    var body = el('div');
+    body.appendChild(el('h2', title));
+    body.appendChild(el('div', meta, 'muted'));
+    sub.forEach(function (t) { body.appendChild(el('div', t, 'muted')); });
+    if (kind === 'warn' && job.status === 'done') {
+      var ul = el('ul');
+      v.issues.forEach(function (t) { ul.appendChild(el('li', t, 'bad')); });
+      body.appendChild(ul);
+    }
+    hero.appendChild(body);
+
+    // 진행률 (점검 중)
+    var doneCount = steps.filter(function (s) { return s.status !== 'pending' && s.status !== 'running'; }).length;
+    var cur = steps.filter(function (s) { return s.status === 'running'; })[0];
+    $('job-progress').classList.toggle('hidden', !active);
+    if (active) {
+      $('job-progress-bar').style.width = (steps.length ? Math.round(100 * doneCount / steps.length) : 3) + '%';
+      var updateText = function () {
+        $('job-progress-text').textContent = (steps.length ? doneCount + ' / ' + steps.length + '단계' : '대기 중')
+          + (cur ? ' · ' + cur.title : '') + ' · 경과 ' + elapsed(job.created_at);
+      };
+      updateText();
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(updateText, 1000);
+    } else if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
 
     $('stop-btn').classList.toggle('hidden', !active || job.stop);
     $('pdf-btn').classList.toggle('hidden', !job.has_report);
     $('calview-btn').classList.toggle('hidden', !(job.status === 'done' && job.has_calview && job.has_report));
-    lastJob = job;
-    renderResult(job, data);
+    $('job-next').classList.toggle('hidden', !(job.status === 'done' && job.has_report));
+
+    renderTiles(job, data, v);
+    renderResult(job, data, v);
+    renderSteps(steps, active, data);
   }
 
-  function renderResult(job, data) {
+  var CALIB_NAME = { '/combine_msg': '벽', '/combine_ground_msg': '바닥' };
+  function tile(name, value, cls, sub) {
+    var t = el('div', null, 'tile ' + (cls || ''));
+    t.appendChild(el('div', name, 'name'));
+    t.appendChild(el('div', value, 'value'));
+    if (sub) t.appendChild(el('div', sub, 'sub'));
+    return t;
+  }
+  function renderTiles(job, data, v) {
+    var box = $('job-tiles');
+    box.textContent = '';
+    if (!job.result) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    var qc = data.qc_summary;
+    if (qc) box.appendChild(qc.ok ? tile('QC 점검', '통과', 'ok') : tile('QC 점검', v.failedQc ? '불합격 ' + v.failedQc + '개' : '불합격', 'bad'));
+    else box.appendChild(tile('QC 점검', '결과 없음', 'warn'));
+    var cams = data.cameras || [];
+    if (cams.length) {
+      var okCams = cams.length - v.noVideo.length;
+      box.appendChild(tile('카메라 영상', okCams + ' / ' + cams.length + '대', v.noVideo.length ? 'bad' : 'ok',
+        v.noVideo.length ? '영상 없음 ' + v.noVideo.length + '대' : '모두 영상 있음'));
+    }
+    var counts = data.calib_counts || {};
+    var topics = Object.keys(counts);
+    if (topics.length) {
+      var zero = topics.filter(function (t) { return !counts[t]; });
+      box.appendChild(tile('캘리 녹화', zero.length ? '데이터 없음' : '정상', zero.length ? 'bad' : 'ok',
+        topics.map(function (t) { return (CALIB_NAME[t] || t) + ' ' + counts[t]; }).join(' · ')));
+    }
+    if (data.logger_status) {
+      box.appendChild(data.logger_warning ? tile('데이터 로거', '꺼져 있음', 'bad', '담당자에게 바로 연락')
+        : tile('데이터 로거', '다시 켜짐', 'ok'));
+    }
+  }
+
+  function renderResult(job, data, v) {
     var box = $('result-cards');
     box.textContent = '';
     if (!job.result) return;
@@ -262,51 +489,82 @@
     if (qc && qc.sections) {
       var card = el('div', null, 'card');
       card.appendChild(el('h2', 'QC 결과'));
-      var table = el('table');
-      qc.sections.forEach(function (sec) {
+      var failedSecs = qc.sections.filter(function (s) { return s.items.some(function (i) { return i.ok === false; }); });
+      failedSecs.forEach(function (sec) {
         var failed = sec.items.filter(function (i) { return i.ok === false; });
-        var tr = el('tr');
-        tr.appendChild(el('td', sec.title));
-        tr.appendChild(el('td', sec.ok ? '통과' : '불합격 ' + failed.length + '개', sec.ok ? 'ok' : 'bad'));
-        table.appendChild(tr);
+        var box2 = el('div', null, 'qc-sec');
+        box2.appendChild(el('h3', sec.title + ' · 불합격 ' + failed.length + '개'));
         failed.forEach(function (i) {
-          var r = el('tr');
-          r.appendChild(el('td', '· ' + i.label, 'muted'));
-          r.appendChild(el('td', i.detail || '', 'bad'));
-          table.appendChild(r);
+          var it = el('div', null, 'qc-item');
+          it.appendChild(el('div', i.label));
+          if (i.detail) it.appendChild(el('div', i.detail, 'detail'));
+          box2.appendChild(it);
         });
+        card.appendChild(box2);
       });
-      card.appendChild(table);
+      var passed = qc.sections.filter(function (s) { return failedSecs.indexOf(s) < 0; });
+      if (passed.length) {
+        card.appendChild(el('div', failedSecs.length ? '통과한 항목' : '모든 항목 통과', 'muted'));
+        var chips = el('div', null, 'chips');
+        passed.forEach(function (s) { chips.appendChild(el('span', '✓ ' + s.title, 'chip')); });
+        card.appendChild(chips);
+      }
       box.appendChild(card);
     } else if (qc && qc.truncated) {
       box.appendChild(el('div', 'QC 항목별 결과는 결과 PDF에서 확인하세요.', 'card muted'));
     }
-    if (data.cameras && data.cameras.length) {
+    var cams = data.cameras || [];
+    if (cams.length) {
       var cam = el('div', null, 'card');
       cam.appendChild(el('h2', '카메라 영상'));
-      var t = el('table');
-      data.cameras.forEach(function (c) {
-        var tr = el('tr');
-        tr.appendChild(el('td', c.label));
-        tr.appendChild(el('td', c.count > 0 ? '영상 있음 (' + c.count + '장)' : '영상 없음', c.count > 0 ? 'ok' : 'bad'));
-        t.appendChild(tr);
+      var grid = el('div', null, 'cams' + (cams.length === 6 ? ' six' : ''));
+      cams.forEach(function (c) {
+        var t = el('div', null, 'cam' + (c.count > 0 ? '' : ' bad'));
+        t.appendChild(el('b', c.label));
+        t.appendChild(el('span', c.count > 0 ? '✓ 영상 있음' : '✕ 영상 없음'));
+        grid.appendChild(t);
       });
-      cam.appendChild(t);
+      cam.appendChild(grid);
       cam.appendChild(el('div', '카메라 대표 사진은 결과 PDF에 있습니다.', 'muted'));
       box.appendChild(cam);
     }
   }
 
+  var STEP_ICON = { done: '✓', failed: '✕', skipped: '–', pending: '' };
+  function renderSteps(steps, active, data) {
+    var details = $('steps-box');
+    // 점검 중에는 펼치고, 끝나면 접는다. 작업자가 직접 열고 닫았으면 그대로 둔다
+    details.open = stepsOpen === null ? active : stepsOpen;
+    var failed = steps.filter(function (s) { return s.status === 'failed'; }).length;
+    $('steps-summary').textContent = '진행 단계 (' + steps.length + '단계' + (failed ? ', 실패 ' + failed : '') + ')';
+    var list = $('job-steps');
+    list.textContent = '';
+    steps.forEach(function (s) {
+      var li = el('li', null, s.status);
+      li.appendChild(el('span', s.status === 'running' ? '' : (STEP_ICON[s.status] || ''), 'sicon ' + s.status));
+      var body = el('div');
+      body.appendChild(el('div', s.title));
+      if (s.message) body.appendChild(el('div', s.message, 'step-msg'));
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+    if (!steps.length) list.appendChild(el('li', '점검 서버가 요청을 가져가면 단계가 표시됩니다.', 'muted'));
+  }
+  $('steps-summary').addEventListener('click', function () {
+    // 작업자가 직접 열고 닫은 것만 기억한다 (다시 그릴 때 코드가 바꾸는 것은 제외)
+    stepsOpen = !$('steps-box').open;
+  });
+
   $('stop-btn').addEventListener('click', function () {
     if (!confirm('점검을 중지할까요? 로봇 정리는 계속 진행됩니다.')) return;
-    $('stop-btn').disabled = true;
-    call('stopJob', [currentJob], function (job) { $('stop-btn').disabled = false; renderJob(job); },
-      function (msg) { $('stop-btn').disabled = false; $('job-error').textContent = msg; });
+    setBusy($('stop-btn'), true);
+    call('stopJob', [currentJob], function (job) { setBusy($('stop-btn'), false); renderJob(job); },
+      function (msg) { setBusy($('stop-btn'), false); $('job-error').textContent = msg; });
   });
   $('pdf-btn').addEventListener('click', function () {
-    $('pdf-btn').disabled = true;
+    setBusy($('pdf-btn'), true);
     call('getReport', [currentJob], function (r) {
-      $('pdf-btn').disabled = false;
+      setBusy($('pdf-btn'), false);
       var bin = atob(r.base64), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
@@ -314,7 +572,7 @@
       a.href = url; a.download = r.name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-    }, function (msg) { $('pdf-btn').disabled = false; $('job-error').textContent = msg; });
+    }, function (msg) { setBusy($('pdf-btn'), false); $('job-error').textContent = msg; });
   });
   $('back-btn').addEventListener('click', openStart);
 
