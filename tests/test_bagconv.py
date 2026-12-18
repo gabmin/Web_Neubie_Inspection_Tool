@@ -11,7 +11,7 @@ import pytest
 from mcap.reader import make_reader
 from mcap_ros2.decoder import DecoderFactory
 
-from app.bagconv import ConversionError, convert_db3_dir, extract_thumbnails
+from app.results.bagconv import ConversionError, convert_db3_dir, extract_thumbnails
 
 FAKE_ROS2 = Path(__file__).resolve().parent / "fakes" / "rosbin" / "ros2"
 

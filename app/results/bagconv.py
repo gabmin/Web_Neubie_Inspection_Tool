@@ -11,7 +11,7 @@ from pathlib import Path
 
 from mcap.writer import CompressionType, Writer
 
-from app.msgdefs import MESSAGE_DEFINITIONS
+from app.results.msgdefs import MESSAGE_DEFINITIONS
 
 
 class ConversionError(Exception):

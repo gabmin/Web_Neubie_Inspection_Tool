@@ -31,7 +31,7 @@
 
 1. 작업자: 기체 시리얼 번호 입력 → `POST /runs` → 서버가 로봇 목록에서 IP·기종을 찾음 (목록은 서버가 구글 Apps Script 웹 앱에서 5분마다 가져옴)
 2. 서버: bastion에 SSH 로그인 → bastion을 거쳐 로봇에 SSH 로그인 (로봇 비밀번호 후보: 기본 → **인증 실패일 때만** 예비)
-3. 서버가 로봇에서 실행하는 명령 (모두 서버 코드의 고정 템플릿, `app/commands.py`)
+3. 서버가 로봇에서 실행하는 명령 (모두 서버 코드의 고정 템플릿, `app/robot/commands.py`)
    - `echo __ok__` (연결 확인)
    - 카메라 5초 녹화: `rm -rf <bag 경로> && timeout --signal=INT 5 ros2 bag record -o <bag 경로> <카메라 토픽들>` (QC보다 먼저. R3의 qc가 카메라 영상을 만드는 서비스를 멈추기 때문)
    - `bash -ic qc` (QC 점검, 마지막 항목이 나오면 닫음). 로봇의 `qc`는 별칭이며 실행 시 `sudo systemctl start autonomy-system-monitor.service`도 한다. R2는 sudo에 비밀번호가 필요 없다(NOPASSWD)
@@ -90,19 +90,19 @@
 
 | 장치 | 내용 | 코드 |
 |---|---|---|
-| 입력 최소화 | 작업자 입력은 시리얼 번호뿐. IP·기종은 사내 로봇 목록에서만 온다. 작업자 이름도 받지 않는다 | `app/robots.py`, `app/validation.py` |
-| IP 형식 검증 | IPv4 엄격 검증(전각 숫자·앞자리 0·셸 문자 거부), 루프백·0.0.0.0·멀티캐스트 거부 | `app/validation.py` |
-| 고정 명령 템플릿 | 명령에 들어가는 값은 기종 설정과 서버가 만든 bag 경로뿐, 모두 `shlex.quote`. 작업자 입력은 명령 문자열에 들어가지 않는다(IP는 SSH 접속 대상으로만 쓰임) | `app/commands.py` |
-| 설정값 검증 | `config/models.yaml`의 계정·경로·토픽·서비스명은 셸 안전 문자만 허용, 아니면 서버가 뜨지 않음 | `app/models_config.py` |
-| `rm -rf` 대상 제한 | `/media/link/` 아래 서버가 만든 이름(`cali_<시각>`, `cam_<시각>`)만 | `app/commands.py` |
-| 무조건 정리 | 로거 정지 이후 실패·중지·연결 끊김·브라우저 종료에도 bag 삭제와 로거 재시작 실행(끊기면 재접속) | `app/inspection.py` |
-| 같은 로봇 동시 점검 금지 | 로봇 IP별 잠금 | `app/jobs.py` |
-| 동시 점검 수 제한 | 서버 전체 기본 5개 | `app/jobs.py` |
-| 속도 제한 | 점검 시작: 접속 IP당 10분에 10번(설정 가능) | `app/security.py` |
-| 실행 기록 | 시간, 접속 IP, 기종, 로봇 IP, 단계별 결과, 로거 최종 상태, QC 요약. 웹에서 보거나 고칠 수 없음 | `app/audit.py` |
-| 보관 기간 | bag·결과 파일 24시간 뒤 자동 삭제(실행 기록은 유지) | `app/jobs.py` |
-| 호스트 키 | 처음 보는 키 기록, 이후 바뀌면 중단(accept-new). bastion과 로봇 모두 | `app/ssh.py` |
-| 웹 보안 | CSRF(Origin 확인), CSP, X-Frame-Options, nosniff, Referrer-Policy, HTTPS 요청에 HSTS, 오류 시 스택 트레이스 숨김, 출력 HTML 이스케이프 | `app/security.py`, `app/main.py` |
+| 입력 최소화 | 작업자 입력은 시리얼 번호뿐. IP·기종은 사내 로봇 목록에서만 온다. 작업자 이름도 받지 않는다 | `app/robot/robot_list.py`, `app/core/validation.py` |
+| IP 형식 검증 | IPv4 엄격 검증(전각 숫자·앞자리 0·셸 문자 거부), 루프백·0.0.0.0·멀티캐스트 거부 | `app/core/validation.py` |
+| 고정 명령 템플릿 | 명령에 들어가는 값은 기종 설정과 서버가 만든 bag 경로뿐, 모두 `shlex.quote`. 작업자 입력은 명령 문자열에 들어가지 않는다(IP는 SSH 접속 대상으로만 쓰임) | `app/robot/commands.py` |
+| 설정값 검증 | `config/models.yaml`의 계정·경로·토픽·서비스명은 셸 안전 문자만 허용, 아니면 서버가 뜨지 않음 | `app/core/models_config.py` |
+| `rm -rf` 대상 제한 | `/media/link/` 아래 서버가 만든 이름(`cali_<시각>`, `cam_<시각>`)만 | `app/robot/commands.py` |
+| 무조건 정리 | 로거 정지 이후 실패·중지·연결 끊김·브라우저 종료에도 bag 삭제와 로거 재시작 실행(끊기면 재접속) | `app/inspection/flow.py` |
+| 같은 로봇 동시 점검 금지 | 로봇 IP별 잠금 | `app/inspection/manager.py` |
+| 동시 점검 수 제한 | 서버 전체 기본 5개 | `app/inspection/manager.py` |
+| 속도 제한 | 점검 시작: 접속 IP당 10분에 10번(설정 가능) | `app/core/security.py` |
+| 실행 기록 | 시간, 접속 IP, 기종, 로봇 IP, 단계별 결과, 로거 최종 상태, QC 요약. 웹에서 보거나 고칠 수 없음 | `app/core/audit.py` |
+| 보관 기간 | bag·결과 파일 24시간 뒤 자동 삭제(실행 기록은 유지) | `app/inspection/manager.py` |
+| 호스트 키 | 처음 보는 키 기록, 이후 바뀌면 중단(accept-new). bastion과 로봇 모두 | `app/robot/ssh.py` |
+| 웹 보안 | CSRF(Origin 확인), CSP, X-Frame-Options, nosniff, Referrer-Policy, HTTPS 요청에 HSTS, 오류 시 스택 트레이스 숨김, 출력 HTML 이스케이프 | `app/core/security.py`, `app/main.py` |
 
 ## 6. 로그인이 없어서 생기는 위험 (중요)
 
@@ -133,7 +133,7 @@
 | 구성요소 | 용도 | 라이선스 | 검토 포인트 |
 |---|---|---|---|
 | Lichtblick v1.30.0 (Foxglove Studio 오픈소스 포크) | 브라우저 뷰어. 소스에서 빌드해 서버가 직접 제공(외부 SaaS 아님), 소스 수정 없음 | MPL-2.0 | `/viewer` 경로에만 CSP를 완화: `'unsafe-inline'`, **`'unsafe-eval'`**(메시지 해석 코드를 실행 중에 만들기 때문에 필요), `wasm-unsafe-eval`. 대신 `connect-src 'self'`로 외부 전송을 막는다. 점검 화면 자체에는 이 완화가 없다 |
-| Noto Sans CJK KR (부분집합) | 결과 PDF 한글 | SIL OFL 1.1 (`app/fonts/OFL.txt`) | |
+| Noto Sans CJK KR (부분집합) | 결과 PDF 한글 | SIL OFL 1.1 (`app/results/fonts/OFL.txt`) | |
 | Python 패키지 | FastAPI, asyncssh, mcap, fpdf2 등 | 각자 | `requirements.txt`에 버전 전부 고정. `pip-audit` 결과: Pillow 12.3.0에 알려진 취약점 → 13.0.0에서 해결. 13.0.0은 Python 3.11 이상만 지원하므로 **운영 서버는 Python 3.11 이상** |
 
 ## 8. 장기 개선 제안

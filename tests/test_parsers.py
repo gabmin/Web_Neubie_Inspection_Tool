@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app import parsers
+from app.inspection import parsers
 
 LEGACY = Path(__file__).resolve().parent.parent / "legacy" / "neubie_tool.py"
 WANTED = {

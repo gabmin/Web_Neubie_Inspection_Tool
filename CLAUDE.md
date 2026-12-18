@@ -107,15 +107,15 @@
 - 웹에서는:
   - 원본 출력을 색상 유지한 채 보여준다(ANSI → HTML 변환, HTML 이스케이프 필수).
   - 출력에서 항목별 결과를 파싱해 **통과/불합격 요약 표**를 맨 위에 보여준다. 출력 형식과 판정 규칙은 `docs/QC_OUTPUT.md`를 따른다(정상 샘플 기준, 불합격 샘플은 없음).
-  - 스크린샷 대신 결과를 PDF로 내려받게 한다. 파일 이름은 `QC결과_<기종>_<IP>_<YYYYMMDD-HHMM>.pdf`. (구현: `app/report.py`, `GET /runs/{id}/report.pdf`. fpdf2 + `app/fonts`의 Noto Sans KR 한글 부분집합(OFL, 라이선스 `app/fonts/OFL.txt`). 판정 요약·단계·QC 불합격 항목·녹화·카메라 대표 프레임을 앞에, QC 항목별 결과와 색상 유지 원본을 뒤에 둔다)
+  - 스크린샷 대신 결과를 PDF로 내려받게 한다. 파일 이름은 `QC결과_<기종>_<IP>_<YYYYMMDD-HHMM>.pdf`. (구현: `app/results/report.py`, `GET /runs/{id}/report.pdf`. fpdf2 + `app/results/fonts`의 Noto Sans KR 한글 부분집합(OFL, 라이선스 `app/results/fonts/OFL.txt`). 판정 요약·단계·QC 불합격 항목·녹화·카메라 대표 프레임을 앞에, QC 항목별 결과와 색상 유지 원본을 뒤에 둔다)
 
 ### 5.4 RViz 보기
 - 기존 툴은 녹화한 bag을 작업자 노트북으로 받아 로컬에서 `ros2 bag play --loop` + `rviz2`로 봤다.
 - 웹에서는 **서버에 저장된 bag을 브라우저 뷰어로 연다.**
   - 뷰어: **Lichtblick** (Foxglove Studio의 오픈소스 포크)를 서버에서 자체 호스팅한다. 외부 SaaS로 로봇 데이터를 보내지 않는다.
-  - bag 형식: 로봇은 기본 형식(`.db3`, sqlite3)으로 녹화하고, 서버가 다운로드 뒤 ROS 없이 **MCAP으로 변환**한다(`app/bagconv.py`). `.db3`에는 메시지 정의가 없으므로 `app/msgdefs.py`의 표준 타입 정의(PointCloud2, CompressedImage)를 붙인다. 정의가 없는 타입의 토픽은 빼고 로그에 남긴다. 로봇에서 `-s mcap` 녹화가 되면 변환을 건너뛸 수 있다(미확인, OPEN_QUESTIONS B11).
+  - bag 형식: 로봇은 기본 형식(`.db3`, sqlite3)으로 녹화하고, 서버가 다운로드 뒤 ROS 없이 **MCAP으로 변환**한다(`app/results/bagconv.py`). `.db3`에는 메시지 정의가 없으므로 `app/results/msgdefs.py`의 표준 타입 정의(PointCloud2, CompressedImage)를 붙인다. 정의가 없는 타입의 토픽은 빼고 로그에 남긴다. 로봇에서 `-s mcap` 녹화가 되면 변환을 건너뛸 수 있다(미확인, OPEN_QUESTIONS B11).
   - Lichtblick 여는 방법(확인 완료): `/viewer/?openIn=web&ds=remote-file&ds.url=<MCAP 주소>&layoutUrl=<레이아웃 주소>&time=<녹화 끝 시각>`. `layoutUrl`의 파일 이름이 레이아웃 이름이 되고 같은 이름은 새것으로 바뀐다. 자동 재생 기능은 없어서, 화면 JS가 Lichtblick 저장소(`localStorage['fox.workspace']`)에 반복 재생을 켜 두고 `time`을 끝 시각으로 주면 처음으로 돌아가 재생을 시작한다(RepeatAdapter 동작). Lichtblick 소스는 고치지 않는다.
-  - **기본 레이아웃을 새로 만들어** 두고(기존 `.rviz` 파일은 없음, `app/viewer.py`. 3D 패널에 녹화 토픽을 토픽별 단색으로 겹쳐 보인다), [RViz로 보기]를 누르면 해당 bag이 반복 재생되는 상태로 바로 열리게 한다. 작업자가 토픽이나 패널을 설정할 필요가 없어야 한다.
+  - **기본 레이아웃을 새로 만들어** 두고(기존 `.rviz` 파일은 없음, `app/results/viewer.py`. 3D 패널에 녹화 토픽을 토픽별 단색으로 겹쳐 보인다), [RViz로 보기]를 누르면 해당 bag이 반복 재생되는 상태로 바로 열리게 한다. 작업자가 토픽이나 패널을 설정할 필요가 없어야 한다.
   - bag 파일 URL은 추측할 수 없는 임의 토큰으로 만들고, 보관 기간(**1일**)이 지나면 bag과 결과를 지운다.
 - 이 방식은 **로봇에 아무것도 설치하지 않아도 된다**는 장점이 있다. 실시간 보기는 너무 느려서 쓰지 않는다(사용자 확정). **녹화본으로만 본다.**
 
@@ -142,7 +142,7 @@
 - 녹화 후 `ros2 bag info`로 토픽별 메시지 수를 검증한다. 0개인 카메라는 결과 화면에 "영상 없음"으로 빨갛게 표시한다. 그 자체로 카메라 이상 신호다.
 - 보기: 결과 화면의 **[카메라 영상 보기]** 버튼으로 Lichtblick을 연다. Image 패널 8개를 2×4 격자로 배치한 레이아웃을 미리 만들어 두고, 반복 재생한다.
   - depth 포인트클라우드는 레이아웃에 넣지 않는다(사용자 결정).
-- 결과 PDF에는 카메라별 대표 프레임 1장씩을 썸네일로 넣는다. bag에서 JPEG를 그대로 꺼내면 된다(압축 이미지라 디코딩이 필요 없다). (구현: `app/bagconv.py`의 `extract_thumbnails`가 녹화 중간쯤 프레임을 `data/runs/<id>/thumbs/`에 꺼낸다)
+- 결과 PDF에는 카메라별 대표 프레임 1장씩을 썸네일로 넣는다. bag에서 JPEG를 그대로 꺼내면 된다(압축 이미지라 디코딩이 필요 없다). (구현: `app/results/bagconv.py`의 `extract_thumbnails`가 녹화 중간쯤 프레임을 `data/runs/<id>/thumbs/`에 꺼낸다)
 - 구현 전에 실제 용량을 잰다. 로봇에서 `ros2 topic bw <토픽>`과 `ros2 topic hz <토픽>`을 실행해 카메라별 대역폭을 확인하고, 5초 클립 예상 크기와 다운로드 시간을 사용자에게 보고한다.
 - 사내 NCC가 쓰는 Amazon Kinesis Video Streams는 depth 카메라를 볼 수 없어서 쓰지 않는다(사용자 확정). 카메라 확인은 **bag 녹화 방식만** 쓴다.
 
@@ -186,15 +186,15 @@
   - X11 없이 `qc`를 실행하면 어떻게 되는지(멈춤, 에러, 정상 진행) 먼저 확인한다. 창을 못 열어서 멈추면, 창 띄우기를 건너뛰는 옵션이 `qc`에 있는지 보거나 서버에 가상 화면(Xvfb)을 두고 그 창은 무시한다.
 
 ### 7.3 남용 방지
-- IP 기준 요청 속도 제한, 특히 점검 시작 API에. (구현: `app/security.py`의 `RateLimiter`, 기본 접속 IP당 10분에 10번. 서버 전체 동시 점검은 기본 5개. `.env`의 `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC`, `MAX_CONCURRENT_RUNS`. 프록시 뒤에 두면 uvicorn `--proxy-headers --forwarded-allow-ips <프록시 IP>`로 실제 접속 IP를 받는다)
-- 실행 기록: 시간, 접속 IP, 기종, 로봇 IP, 단계별 결과, 로거 최종 상태. 웹에서 수정·삭제할 수 없게 한다. (구현: `app/audit.py`, `data/audit.db`(SQLite). 웹 경로 없음. 보기: `.venv/bin/python -m app.audit`. 보관 기간이 지나도 지우지 않는다)
+- IP 기준 요청 속도 제한, 특히 점검 시작 API에. (구현: `app/core/security.py`의 `RateLimiter`, 기본 접속 IP당 10분에 10번. 서버 전체 동시 점검은 기본 5개. `.env`의 `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC`, `MAX_CONCURRENT_RUNS`. 프록시 뒤에 두면 uvicorn `--proxy-headers --forwarded-allow-ips <프록시 IP>`로 실제 접속 IP를 받는다)
+- 실행 기록: 시간, 접속 IP, 기종, 로봇 IP, 단계별 결과, 로거 최종 상태. 웹에서 수정·삭제할 수 없게 한다. (구현: `app/core/audit.py`, `data/audit.db`(SQLite). 웹 경로 없음. 보기: `.venv/bin/python -m app.core.audit`. 보관 기간이 지나도 지우지 않는다)
 - 보관 기간(기본 24시간)이 지난 bag·MCAP·결과 파일은 10분마다 지운다(`InspectionManager.cleanup_expired`). 서버를 다시 켜면 보관 기간 안의 `result.json`을 다시 읽어 결과 화면을 살린다.
 
 ### 7.4 기본 웹 보안
 - HTTPS 전용, HSTS, 보안 헤더(CSP, X-Content-Type-Options, X-Frame-Options 등).
 - 점검 시작은 POST로만 받고, Origin 확인 등 CSRF 방어를 넣는다.
 - 운영 환경에서는 디버그 모드와 `/docs`를 끈다. 사용자에게는 스택 트레이스를 보여주지 않는다.
-- 의존성 버전 고정, `pip-audit`. (구현: 보안 헤더는 `app/security.py`의 `SecurityHeadersMiddleware`. 점검 화면은 인라인 스크립트 없는 엄격한 CSP, `/viewer`만 Lichtblick이 요구하는 `'unsafe-inline'`·`'unsafe-eval'`·`wasm-unsafe-eval`을 허용하되 `connect-src 'self'`로 외부 전송을 막는다. HSTS는 HTTPS 요청에만. Referrer-Policy는 `same-origin`(`no-referrer`면 같은 사이트 POST의 Origin이 null이 되어 CSRF 검사에 걸린다). 예상 못 한 오류는 한국어 안내만 보여준다. 감사: `.venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip`. Pillow 13.0.0이 Python 3.11 이상만 지원해서 운영 서버는 Python 3.11 이상을 쓴다)
+- 의존성 버전 고정, `pip-audit`. (구현: 보안 헤더는 `app/core/security.py`의 `SecurityHeadersMiddleware`. 점검 화면은 인라인 스크립트 없는 엄격한 CSP, `/viewer`만 Lichtblick이 요구하는 `'unsafe-inline'`·`'unsafe-eval'`·`wasm-unsafe-eval`을 허용하되 `connect-src 'self'`로 외부 전송을 막는다. HSTS는 HTTPS 요청에만. Referrer-Policy는 `same-origin`(`no-referrer`면 같은 사이트 POST의 Origin이 null이 되어 CSRF 검사에 걸린다). 예상 못 한 오류는 한국어 안내만 보여준다. 감사: `.venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip`. Pillow 13.0.0이 Python 3.11 이상만 지원해서 운영 서버는 Python 3.11 이상을 쓴다)
 
 ## 8. 사용성 요구사항
 
@@ -281,11 +281,12 @@ pre-commit install                                             # gitleaks 훅
 scripts/build_viewer.sh                                        # Lichtblick 빌드 → vendor/lichtblick-web (10~20분, 없으면 보기 버튼이 꺼진다)
 ```
 
-- 구조: `app/settings.py`(환경변수·비밀 정보), `app/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(`create_app` 팩토리).
-- 점검 흐름: `app/inspection.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/jobs.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/parsers.py`(기존 툴 파싱 함수 이식), `app/qc_parser.py`(QC 요약), `app/validation.py`(작업자 입력 검증).
-- 시리얼 번호 → IP·기종: `app/robots.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`scripts/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). `GET /robots/lookup?serial=`. `POST /runs`는 `serial`만 받고 서버가 목록에서 IP·기종을 찾는다. `/robots/lookup`은 시작 화면이 "R2 · IP"를 미리 보여주는 데 쓴다. 시리얼은 `Run.serial`, 결과 화면, PDF, 실행 기록에 남는다.
-- 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/templates/`, `app/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/security.py`, 실행 기록은 `app/audit.py`.
-- 뷰어: `app/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
+- 폴더: `app/`는 점검 서버. `core/`(설정·검증·보안·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(MCAP·PDF·뷰어), `web/`(템플릿·정적 파일). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 앞단 로그인 시험판: 회사 도메인 계정만, VD 공용 계정은 `VD_ACCOUNTS`). 전체 지도는 `README.md` "폴더 구조".
+- 구조: `app/core/settings.py`(환경변수·비밀 정보), `app/core/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/robot/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(`create_app` 팩토리).
+- 점검 흐름: `app/inspection/flow.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/inspection/manager.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/robot/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/inspection/parsers.py`(기존 툴 파싱 함수 이식), `app/inspection/qc_parser.py`(QC 요약), `app/core/validation.py`(작업자 입력 검증).
+- 시리얼 번호 → IP·기종: `app/robot/robot_list.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). `GET /robots/lookup?serial=`. `POST /runs`는 `serial`만 받고 서버가 목록에서 IP·기종을 찾는다. `/robots/lookup`은 시작 화면이 "R2 · IP"를 미리 보여주는 데 쓴다. 시리얼은 `Run.serial`, 결과 화면, PDF, 실행 기록에 남는다.
+- 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/web/templates/`, `app/web/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/core/security.py`, 실행 기록은 `app/core/audit.py`.
+- 뷰어: `app/results/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
 - QC 예외: R3 qc가 `[QC 예외]`를 붙인 서비스와 `config/models.yaml`의 `qc_exempt_services`(Confluence QC 기능 사양서 표 8-1 그대로: R2 magnetometer-calibration·cpu-checker, R3는 여기에 perception-2d)는 상태가 달라도 통과, 화면·PDF에 "QC 예외"로 표시(사용자 결정, 2026-12-11).
 - 흐름 판정 규칙: QC 명령이 타임아웃 등으로 실패해도 녹화는 계속한다. QC 불합격과 카메라 영상 없음은 흐름 실패가 아니라 결과로 표시한다. 캘리 토픽 publisher 0개·메시지 0개는 흐름 실패다. 로거가 다시 켜진 것을 확인하지 못하면 흐름 전체를 실패로 본다.
 - `RobotSession.run`은 원격 종료코드가 0이 아니어도 예외를 내지 않고 `exit_status`로 돌려준다. 예외는 연결·인증·타임아웃·프롬프트 문제일 때만 나고, 모두 `user_message`(작업자용 문장)를 가진다.

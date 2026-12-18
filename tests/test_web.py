@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from app.inspection import RunStatus
+from app.inspection.flow import RunStatus
 from app.main import create_app
 from tests.fakes.scenario import Scenario
 from tests.fakes.server import FakeEnv

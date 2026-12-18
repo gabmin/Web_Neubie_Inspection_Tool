@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; margin: 0; background: #f4f5f7; color: #1d2433; }
+    main { max-width: 520px; margin: 48px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    h1 { font-size: 20px; margin: 0 0 16px; }
+    .ok { color: #137333; } .bad { color: #c5221f; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 16px 0; }
+    dt { color: #5f6368; }
+    button { font-size: 15px; padding: 10px 16px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; cursor: pointer; }
+    #server { margin-top: 12px; font-size: 14px; color: #5f6368; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>로봇 원격 점검 · 로그인 시험판</h1>
+    <? if (user.ok) { ?>
+      <p class="ok"><strong>접속이 허용되었습니다.</strong></p>
+      <dl>
+        <dt>계정</dt><dd><?= user.email ?></dd>
+        <dt>역할</dt><dd><?= user.role === 'vd' ? 'VD 공용 계정 (VD 담당 기체만)' : '뉴빌리티 직원 (모든 기체)' ?></dd>
+      </dl>
+      <button id="check" type="button">서버에서 다시 확인</button>
+      <div id="server"></div>
+    <? } else { ?>
+      <p class="bad"><strong>접근 권한이 없습니다.</strong></p>
+      <p>뉴빌리티 회사 계정으로 로그인했는지 확인하세요. 문제가 계속되면 뉴빌리티 담당자에게 문의하세요.</p>
+      <p style="color:#5f6368;font-size:13px">확인 코드: <?= user.reason ?><? if (user.email) { ?> · <?= user.email ?><? } ?></p>
+    <? } ?>
+  </div>
+</main>
+<? if (user.ok) { ?>
+<script>
+  document.getElementById('check').addEventListener('click', function () {
+    var out = document.getElementById('server');
+    out.textContent = '확인 중...';
+    google.script.run
+      .withSuccessHandler(function (r) { out.textContent = '서버 확인 통과: ' + r.email + ' (' + r.role + ')'; })
+      .withFailureHandler(function (e) { out.textContent = '서버 확인 실패: ' + e.message; })
+      .whoAmI();
+  });
+</script>
+<? } ?>
+</body>
+</html>

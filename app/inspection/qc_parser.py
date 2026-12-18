@@ -6,7 +6,7 @@
 import re
 from dataclasses import asdict, dataclass, field
 
-from app.parsers import strip_ansi
+from app.inspection.parsers import strip_ansi
 
 _BAR_RE = re.compile(r"^={10,}$")
 _TITLE_RE = re.compile(r"^(?P<title>.+?)\s*\.\s*\.\s*$")

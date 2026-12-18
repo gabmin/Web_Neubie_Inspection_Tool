@@ -12,7 +12,7 @@ from typing import Annotated
 import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
-from app.settings import get_settings
+from app.core.settings import get_settings
 
 
 def _matches(pattern: str, what: str):

@@ -2,7 +2,7 @@
 
 내용: 점검 정보·판정 요약 → 단계별 결과 → QC 불합격 항목 → 녹화 결과 → 카메라 대표 프레임
 → QC 항목별 결과 → QC 원본 출력(색상 유지). 중요한 것을 앞에 둔다.
-한글 폰트는 app/fonts의 Noto Sans KR 부분집합(OFL)을 쓴다. 서버에 따로 폰트를 깔 필요가 없다.
+한글 폰트는 app/results/fonts의 Noto Sans KR 부분집합(OFL)을 쓴다. 서버에 따로 폰트를 깔 필요가 없다.
 """
 
 from datetime import datetime
@@ -11,9 +11,9 @@ from pathlib import Path
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
-from app.inspection import LOGGER_ERROR, Run, RunStatus, StepStatus
-from app.models_config import RobotModel
-from app.parsers import ansi_segments
+from app.inspection.flow import LOGGER_ERROR, Run, RunStatus, StepStatus
+from app.core.models_config import RobotModel
+from app.inspection.parsers import ansi_segments
 
 FONT_DIR = Path(__file__).resolve().parent / "fonts"
 FONT = "NotoKR"

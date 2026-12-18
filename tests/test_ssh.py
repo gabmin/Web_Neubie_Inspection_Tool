@@ -5,10 +5,10 @@ import re
 
 import pytest
 
-from app import ssh
-from app.models_config import get_models_config
-from app.settings import Settings
-from app.ssh import (
+from app.robot import ssh
+from app.core.models_config import get_models_config
+from app.core.settings import Settings
+from app.robot.ssh import (
     BastionAuthError,
     CommandTimeout,
     ConnectionLostError,

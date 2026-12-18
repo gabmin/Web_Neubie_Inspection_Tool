@@ -14,7 +14,9 @@
   - 로그: `journalctl --user -u vdcheck -f`
 - 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(로그아웃 뒤에도 돌리려면 `loginctl enable-linger`). Wi-Fi IP가 바뀌면 주소도 바뀐다. 상시 운영·외부 공개(VD프렌즈) 때는 서버로 옮기고 접근 제어를 붙인다(AWS라면 ALB + Cognito, `SECURITY_REVIEW.md` 6장).
 
-### 다른 사무실에서 접속: Tailscale (2026-12-09, 의사결정용 임시 시연)
+### 다른 사무실에서 접속: Tailscale (2026-12-09 ~ 2026-12-14, 임시 시연, **종료함**)
+
+- **2026-12-14 종료**: Serve 끄고 로그아웃했다. 아래는 기록용.
 
 - 회사 tailnet(`neubility.co.kr`)은 무료 인원이 차서 HTTPS 공유(Serve)를 쓸 수 없었다. **임시로 Gabmin 개인 계정 tailnet**에 노트북을 연결했다(사용자 결정, 시연 뒤 해제).
 - 접속 주소: **https://gabmin-950xfg.tailc79fee.ts.net/** (그 tailnet에 들어온 사람만 열림, 정식 인증서)
@@ -75,7 +77,7 @@ scripts/build_viewer.sh          # 10~20분, 내려받는 패키지 약 2GB → 
 
 **권장: 구글 Apps Script 웹 앱에서 자동으로 가져오기.** 서버가 사내망 안에 있어서 구글이 서버로 보내는 방식은 안 되고, 서버가 5분마다(그리고 목록에 없는 시리얼을 물을 때 바로) 가져간다. 시트에 기체를 추가하면 따로 할 일이 없다.
 
-1. 시트 → 확장 프로그램 → Apps Script → `scripts/robot_list.gs` 내용을 붙여 넣고 저장
+1. 시트 → 확장 프로그램 → Apps Script → `apps_script/robot_list/robot_list.gs` 내용을 붙여 넣고 저장
 2. 프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 `TOKEN`, 값은 긴 임의 문자열(예: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`)
 3. 배포 → 새 배포 → 유형 "웹 앱", 실행 사용자 "나", 액세스 권한 "모든 사용자" → 배포 (처음에 권한 승인 화면이 뜬다)
 4. 서버 `.env`에 `ROBOT_LIST_URL=<웹 앱 URL>`, `ROBOT_LIST_TOKEN=<2의 값>`을 넣고 서버를 다시 켠다
@@ -138,7 +140,7 @@ sudo systemctl enable --now vdcheck
 
 | 할 일 | 방법 |
 |---|---|
-| 실행 기록 보기 | `.venv/bin/python -m app.audit` (최근 30건), `--limit 100` |
+| 실행 기록 보기 | `.venv/bin/python -m app.core.audit` (최근 30건), `--limit 100` |
 | 점검 상세 로그 | `data/runs/<점검 id>/log.txt` (24시간 보관, 브라우저에는 보내지 않음) |
 | 보관 기간 | bag·결과는 24시간 뒤 자동 삭제(`RETENTION_HOURS`). 실행 기록(`data/audit.db`)은 지우지 않는다 |
 | 남용 방지 설정 | `.env`의 `MAX_CONCURRENT_RUNS`, `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC` |

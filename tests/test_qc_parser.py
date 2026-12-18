@@ -3,7 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from app.qc_parser import parse_qc_output
+from app.inspection.qc_parser import parse_qc_output
 
 FAKE_QC = Path(__file__).resolve().parent / "fakes" / "rosbin" / "qc"
 
@@ -72,7 +72,7 @@ def test_r3_service_exemption():
 
 def test_configured_exemption_for_r2():
     """R2 qc는 [QC 예외]를 붙이지 않는다 → config/models.yaml의 qc_exempt_services로 같은 판정을 한다."""
-    from app.models_config import get_models_config
+    from app.core.models_config import get_models_config
 
     bar = "=" * 47
     lines = [

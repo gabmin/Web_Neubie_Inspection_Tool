@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.settings import get_settings
+from app.core.settings import get_settings
 
 
 def test_healthz():

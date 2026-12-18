@@ -1,7 +1,7 @@
 import pytest
 
-from app.models_config import get_models_config
-from app.settings import get_settings
+from app.core.models_config import get_models_config
+from app.core.settings import get_settings
 
 # 테스트용 가짜 값. 실제 비밀번호가 아니다.
 TEST_ENV = {

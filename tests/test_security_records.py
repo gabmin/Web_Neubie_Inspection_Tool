@@ -8,11 +8,11 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
-from app.audit import AuditLog
-from app.inspection import RunStatus
-from app.jobs import InspectionManager, ServerBusy
+from app.core.audit import AuditLog
+from app.inspection.flow import RunStatus
+from app.inspection.manager import InspectionManager, ServerBusy
 from app.main import create_app
-from app.security import RateLimiter
+from app.core.security import RateLimiter
 from tests.fakes.scenario import Scenario
 from tests.fakes.server import FakeEnv
 from tests.test_inspection import BASTION_PW, BASTION_USER, FALLBACK, PRIMARY, build_manager
@@ -70,7 +70,7 @@ async def test_audit_not_exposed_on_web(env, tmp_path):
 
 def test_audit_cli_output(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    from app.settings import get_settings
+    from app.core.settings import get_settings
     get_settings.cache_clear()
     log = AuditLog(tmp_path / "audit.db")
     with sqlite3.connect(tmp_path / "audit.db") as conn:
@@ -81,7 +81,7 @@ def test_audit_cli_output(tmp_path, capsys, monkeypatch):
     assert log.recent()[0]["id"] == "x"
     import sys
     monkeypatch.setattr(sys, "argv", ["audit"])
-    from app.audit import _main
+    from app.core.audit import _main
     _main()
     assert "[로거 경고]" in capsys.readouterr().out
 

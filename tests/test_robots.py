@@ -1,4 +1,4 @@
-"""시리얼 → IP·기종 목록을 Apps Script 웹 앱에서 가져오는 부분 (app/robots.py)."""
+"""시리얼 → IP·기종 목록을 Apps Script 웹 앱에서 가져오는 부분 (app/robot/robot_list.py)."""
 
 import json
 import threading
@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from pydantic import SecretStr
 
-from app.robots import RobotDirectory
+from app.robot.robot_list import RobotDirectory
 
 pytestmark = pytest.mark.anyio
 TOKEN = "t" * 32
@@ -66,7 +66,7 @@ async def test_fetch_cache_and_miss_refresh(tmp_path, fake_script, monkeypatch):
 
     # 시트에 새 기체가 추가되면, 목록에 없는 시리얼을 물을 때 바로 다시 가져온다
     fake_script["rows"].append(["N15099X1", "10.7.1.200", "R3"])
-    monkeypatch.setattr("app.robots.MISS_REFRESH_MIN_SEC", 0)
+    monkeypatch.setattr("app.robot.robot_list.MISS_REFRESH_MIN_SEC", 0)
     entry = await d.lookup("N15099X1")
     assert entry.ip == "10.7.1.200" and entry.model == "R3"
 

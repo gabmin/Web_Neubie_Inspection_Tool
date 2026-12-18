@@ -2,7 +2,7 @@
 
 - 같은 로봇 IP로 동시에 두 점검을 돌리지 않는다.
 - 서버 전체 동시 점검 수를 제한한다 (CLAUDE.md 7.3 남용 방지).
-- 시작과 끝을 실행 기록(app/audit.py)에 남긴다.
+- 시작과 끝을 실행 기록(app/core/audit.py)에 남긴다.
 - 보관 기간(settings.retention_hours)이 지난 bag·결과 파일은 지운다. 실행 기록은 남긴다.
 - 서버를 다시 켜면 보관 기간 안의 결과(result.json)를 다시 읽어 화면에서 볼 수 있게 한다.
 """
@@ -13,11 +13,11 @@ import logging
 import shutil
 from datetime import datetime, timedelta
 
-from app.audit import AuditLog
-from app.inspection import Inspection, Run, RunStatus, Timings, new_run
-from app.models_config import ModelsConfig
-from app.settings import Settings
-from app.validation import InputError, validate_model_code, validate_robot_ip
+from app.core.audit import AuditLog
+from app.inspection.flow import Inspection, Run, RunStatus, Timings, new_run
+from app.core.models_config import ModelsConfig
+from app.core.settings import Settings
+from app.core.validation import InputError, validate_model_code, validate_robot_ip
 
 log = logging.getLogger(__name__)
 

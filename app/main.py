@@ -12,23 +12,23 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.inspection import LOGGER_ERROR, RunStatus
-from app.report import build_report, report_filename
-from app.security import RateLimiter, SecurityHeadersMiddleware
-from app.jobs import InspectionManager
-from app.models_config import get_models_config
-from app.parsers import ansi_segments
-from app.robots import DEFAULT_MODEL, MODEL_ALIASES, NOT_REGISTERED, RobotDirectory, normalize_serial
-from app.settings import get_settings
-from app.validation import InputError
-from app.viewer import LAYOUTS, viewer_url
+from app.inspection.flow import LOGGER_ERROR, RunStatus
+from app.results.report import build_report, report_filename
+from app.core.security import RateLimiter, SecurityHeadersMiddleware
+from app.inspection.manager import InspectionManager
+from app.core.models_config import get_models_config
+from app.inspection.parsers import ansi_segments
+from app.robot.robot_list import DEFAULT_MODEL, MODEL_ALIASES, NOT_REGISTERED, RobotDirectory, normalize_serial
+from app.core.settings import get_settings
+from app.core.validation import InputError
+from app.results.viewer import LAYOUTS, viewer_url
 
-APP_DIR = Path(__file__).resolve().parent
-templates = Jinja2Templates(directory=APP_DIR / "templates")
+WEB_DIR = Path(__file__).resolve().parent / "web"
+templates = Jinja2Templates(directory=WEB_DIR / "templates")
 templates.env.filters["ansi_segments"] = ansi_segments
 # CSS·JS 주소에 버전을 붙여, 서버를 고친 뒤 브라우저가 예전 파일을 쓰지 않게 한다
 templates.env.globals["static_version"] = int(max(
-    p.stat().st_mtime for p in (APP_DIR / "static").iterdir() if p.is_file()
+    p.stat().st_mtime for p in (WEB_DIR / "static").iterdir() if p.is_file()
 ))
 
 SSE_KEEPALIVE_SEC = 15
@@ -99,7 +99,7 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
     async def unexpected_error(request: Request, exc: Exception):
         # 사용자에게 스택 트레이스를 보여주지 않는다 (CLAUDE.md 7.4)
         return HTMLResponse("서버 오류가 발생했습니다. 뉴빌리티 담당자에게 문의하세요.", status_code=500)
-    app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     viewer_available = (settings.viewer_dir / "index.html").exists()
     if viewer_available:
         app.mount("/viewer", StaticFiles(directory=settings.viewer_dir, html=True), name="viewer")

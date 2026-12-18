@@ -1,4 +1,4 @@
-"""입력 검증 (CLAUDE.md 7.2). 작업자 입력은 시리얼 번호뿐이고(app/robots.py), IP·기종은 사내 로봇 목록에서 온다."""
+"""입력 검증 (CLAUDE.md 7.2). 작업자 입력은 시리얼 번호뿐이고(app/robot/robot_list.py), IP·기종은 사내 로봇 목록에서 온다."""
 
 import ipaddress
 import re

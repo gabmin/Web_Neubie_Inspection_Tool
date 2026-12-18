@@ -4,8 +4,8 @@
 비밀번호와 원격 출력은 남기지 않는다. bag·결과 파일과 달리 보관 기간이 지나도 지우지 않는다.
 
 뉴빌리티 쪽에서 볼 때:
-    .venv/bin/python -m app.audit            # 최근 30건
-    .venv/bin/python -m app.audit --limit 100
+    .venv/bin/python -m app.core.audit            # 최근 30건
+    .venv/bin/python -m app.core.audit --limit 100
 """
 
 import argparse
@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from app.inspection import Run
+from app.inspection.flow import Run
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -94,7 +94,7 @@ class AuditLog:
 
 
 def _main() -> None:
-    from app.settings import get_settings
+    from app.core.settings import get_settings
 
     parser = argparse.ArgumentParser(description="점검 실행 기록 보기")
     parser.add_argument("--limit", type=int, default=30)

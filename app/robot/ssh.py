@@ -23,8 +23,8 @@ from pathlib import Path
 import asyncssh
 from pydantic import SecretStr
 
-from app.models_config import RobotModel
-from app.settings import Settings
+from app.core.models_config import RobotModel
+from app.core.settings import Settings
 
 CONNECT_TIMEOUT = 20
 KEEPALIVE_INTERVAL = 5

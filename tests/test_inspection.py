@@ -8,11 +8,11 @@ import json
 
 import pytest
 
-from app.inspection import RunStatus, StepStatus, Timings
-from app.jobs import InspectionManager, RobotBusy
-from app.models_config import ModelsConfig, get_models_config
-from app.settings import Settings
-from app.validation import InputError
+from app.inspection.flow import RunStatus, StepStatus, Timings
+from app.inspection.manager import InspectionManager, RobotBusy
+from app.core.models_config import ModelsConfig, get_models_config
+from app.core.settings import Settings
+from app.core.validation import InputError
 from tests.fakes.scenario import Scenario
 from tests.fakes.server import FakeEnv
 

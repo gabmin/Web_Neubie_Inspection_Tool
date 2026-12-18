@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     start_rate_window_sec: int = Field(default=600, ge=1)
 
     models_config_path: Path = BASE_DIR / "config" / "models.yaml"
-    # 시리얼 번호 → IP·기종 목록 (app/robots.py). URL이 있으면 구글 Apps Script에서 주기적으로 가져오고,
+    # 시리얼 번호 → IP·기종 목록 (app/robot/robot_list.py). URL이 있으면 구글 Apps Script에서 주기적으로 가져오고,
     # 없으면 robot_list_path의 CSV를 쓴다. 둘 다 없으면 시리얼 칸을 숨기고 IP만 입력한다
     robot_list_url: str | None = None
     robot_list_token: SecretStr | None = None

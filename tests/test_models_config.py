@@ -2,8 +2,8 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from app.models_config import ModelsConfig, get_models_config
-from app.settings import get_settings
+from app.core.models_config import ModelsConfig, get_models_config
+from app.core.settings import get_settings
 
 
 def test_r2_r3_loaded():
@@ -54,7 +54,7 @@ def test_r3_has_six_cameras_without_depth():
 
 
 def test_camera_layout_rows():
-    from app.viewer import camera_layout
+    from app.results.viewer import camera_layout
     models = get_models_config().models
     for code, per_row in (("R2", 4), ("R3", 3)):
         layout = camera_layout(models[code])["layout"]

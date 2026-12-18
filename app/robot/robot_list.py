@@ -4,7 +4,7 @@
 IP와 기체 종류는 사람이 시트에서 관리한다. 이 앱은 읽기만 한다.
 
 가져오는 방법 (둘 중 하나):
-1. 구글 Apps Script 웹 앱(`scripts/robot_list.gs`)을 서버가 주기적으로 부른다.
+1. 구글 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`)을 서버가 주기적으로 부른다.
    `.env`의 `ROBOT_LIST_URL`, `ROBOT_LIST_TOKEN`. 받은 목록은 `data/robots.json`에 저장해서
    서버를 다시 켰을 때 구글에 닿지 않아도 마지막 목록을 쓴다.
 2. 시트를 CSV로 내려받아 `config/robots.csv`에 둔다 (URL을 설정하지 않았을 때만 쓴다).
@@ -25,7 +25,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
-from app.validation import InputError, validate_robot_ip
+from app.core.validation import InputError, validate_robot_ip
 
 log = logging.getLogger(__name__)
 

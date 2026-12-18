@@ -63,10 +63,10 @@ async def main(port: int, record_seconds: int) -> None:
             "ROBOT_PASSWORD_FALLBACK": FALLBACK,
             "DATA_DIR": str(root / "data"),
         })
-        from app.jobs import InspectionManager
+        from app.inspection.manager import InspectionManager
         from app.main import create_app
-        from app.models_config import ModelsConfig, get_models_config
-        from app.settings import get_settings
+        from app.core.models_config import ModelsConfig, get_models_config
+        from app.core.settings import get_settings
 
         base = get_models_config()
         models = ModelsConfig(models={

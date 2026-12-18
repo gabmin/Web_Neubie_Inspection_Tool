@@ -9,7 +9,7 @@
 
 from urllib.parse import quote, urlencode
 
-from app.models_config import RobotModel
+from app.core.models_config import RobotModel
 
 # 기존 RViz 화면과 같게: 첫 토픽(/combine_ground_msg) 흰색, 둘째(/combine_msg) 빨간색
 CALIB_COLORS = ["#ffffff", "#ff2020", "#29b6f6", "#66bb6a"]

@@ -1,7 +1,7 @@
 """실제 로봇 사전 점검 (읽기 전용). docs/OPEN_QUESTIONS.md B항목에 답하기 위한 도구.
 
 로봇을 바꾸는 명령(로거 정지, 녹화, 삭제, sudo)은 실행하지 않는다. 웹 서버와 같은 SSH 계층
-(app/ssh.py)과 .env를 쓰므로, 이 스크립트가 되면 웹 점검의 접속 부분도 된다.
+(app/robot/ssh.py)과 .env를 쓰므로, 이 스크립트가 되면 웹 점검의 접속 부분도 된다.
 
     .venv/bin/python -m scripts.robot_probe --model R2 --ip 10.x.x.x
     .venv/bin/python -m scripts.robot_probe --model R3 --ip 10.x.x.x --no-qc --no-bandwidth
@@ -17,10 +17,10 @@ import sys
 import time
 from datetime import datetime
 
-from app.models_config import get_models_config
-from app.settings import get_settings
-from app.ssh import RobotSession, SSHLayerError
-from app.validation import validate_robot_ip
+from app.core.models_config import get_models_config
+from app.core.settings import get_settings
+from app.robot.ssh import RobotSession, SSHLayerError
+from app.core.validation import validate_robot_ip
 
 
 def q(value: str) -> str:

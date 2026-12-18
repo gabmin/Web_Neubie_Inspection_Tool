@@ -9,7 +9,7 @@ ros2와 qc는 ~/.bashrc를 읽어야 PATH에 잡히므로 `bash -ic`로 감싼�
 import re
 import shlex
 
-from app.models_config import RobotModel
+from app.core.models_config import RobotModel
 
 _BAG_NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 TOPIC_MARKER = "___TOPIC___{}___"

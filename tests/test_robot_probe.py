@@ -25,7 +25,7 @@ async def test_probe_runs_read_only(tmp_path, monkeypatch, capsys):
             "ROBOT_PASSWORD_PRIMARY": PRIMARY, "DATA_DIR": str(tmp_path / "data"),
         }.items():
             monkeypatch.setenv(key, value)
-        from app.settings import get_settings
+        from app.core.settings import get_settings
         get_settings.cache_clear()
         await robot_probe.probe("R2", "10.0.0.1", run_qc=True, bandwidth=False)
 

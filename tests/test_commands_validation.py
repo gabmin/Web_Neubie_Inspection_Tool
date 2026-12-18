@@ -2,9 +2,9 @@ import subprocess
 
 import pytest
 
-from app import commands
-from app.models_config import get_models_config
-from app.validation import InputError, validate_robot_ip
+from app.robot import commands
+from app.core.models_config import get_models_config
+from app.core.validation import InputError, validate_robot_ip
 
 
 @pytest.fixture
