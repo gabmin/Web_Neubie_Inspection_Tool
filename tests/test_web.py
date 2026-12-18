@@ -1,6 +1,7 @@
 """웹 화면 테스트 (7단계): 시작 → 진행 → 결과, 입력 거부, CSRF, 이스케이프."""
 
 import asyncio
+import gzip
 import json
 
 import httpx
@@ -240,6 +241,39 @@ async def test_only_run_mcap_files_served(env, client, name):
     run = await finished_run(env, client)
     r = await client.get(f"/runs/{run.id}/files/{name}")
     assert r.status_code == 404
+
+
+async def test_calview_page_and_data(env, client):
+    run = await finished_run(env, client)
+    assert run.calview
+    page = (await client.get(f"/runs/{run.id}")).text
+    assert f"/runs/{run.id}/calview" in page
+    view = await client.get(f"/runs/{run.id}/calview")
+    assert view.status_code == 200
+    assert "calview_page.js" in view.text and "vendor/pdf-lib/pdf-lib.min.js" in view.text
+    assert "10.0.0.1" not in view.text.split('data-label="', 1)[1].split('"', 1)[0]
+    assert "_캘리포함.pdf" in view.text
+    data = await client.get(f"/runs/{run.id}/calview.json.gz")
+    assert data.status_code == 200 and data.headers["content-type"] == "application/gzip"
+    assert "content-encoding" not in data.headers  # 화면 JS가 직접 압축을 푼다
+    doc = json.loads(gzip.decompress(data.content))
+    assert doc["v"] == 1 and len(doc["layers"]) == 2
+    # 정적 파일 (서버에 둔 three.js·pdf-lib)
+    for path in ("calview.js", "calview_page.js", "calview.css", "vendor/three/three.module.min.js",
+                 "vendor/three/OrbitControls.js", "vendor/pdf-lib/pdf-lib.min.js"):
+        assert (await client.get(f"/static/{path}")).status_code == 200, path
+    # 엄격한 CSP 그대로 (외부 스크립트·연결 없음)
+    assert "script-src 'self'" in view.headers["content-security-policy"]
+
+
+async def test_calview_missing(env, client):
+    run = await finished_run(env, client)
+    run.calview = ""
+    r = await client.get(f"/runs/{run.id}/calview")
+    assert r.status_code == 303 and r.headers["location"] == f"/runs/{run.id}"
+    assert (await client.get(f"/runs/{run.id}/calview.json.gz")).status_code == 404
+    assert "캘리 확인 (3D" not in (await client.get(f"/runs/{run.id}")).text
+    assert (await client.get("/runs/nope/calview.json.gz")).status_code == 404
 
 
 async def test_unknown_layout_or_run(client):

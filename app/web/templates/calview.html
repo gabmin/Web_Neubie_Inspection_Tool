@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}캘리 확인 - {{ run.serial or run.robot_ip }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', path='calview.css') }}?v={{ static_version }}">
+<section class="card">
+  <h1>캘리 확인</h1>
+  <p class="muted">{{ label }}</p>
+  <p>로봇 기준 빨간 점(<code>/combine_msg</code>)은 벽, 흰 점(<code>/combine_ground_msg</code>)은 바닥입니다.
+     세 장면을 각도를 맞춰 캡처하면 결과 PDF 맨 뒤에 붙여 내려받을 수 있습니다.</p>
+  <div id="calview" data-src="/runs/{{ run.id }}/calview.json.gz" data-pdf="/runs/{{ run.id }}/report.pdf"
+       data-pdf-name="{{ pdf_name }}" data-label="{{ label }}"></div>
+</section>
+<p class="actions"><a class="btn" href="/runs/{{ run.id }}">결과로 돌아가기</a></p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', path='vendor/pdf-lib/pdf-lib.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', path='calview_page.js') }}?v={{ static_version }}"></script>
+{% endblock %}

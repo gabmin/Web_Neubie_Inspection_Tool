@@ -22,7 +22,7 @@ def test_env(monkeypatch, tmp_path):
     # 개발자 PC의 로봇 목록(config/robots.csv)·Apps Script 주소도 쓰지 않는다
     monkeypatch.setenv("ROBOT_LIST_PATH", str(tmp_path / "robots.csv"))
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
-    for key in ("ROBOT_LIST_URL", "ROBOT_LIST_TOKEN"):
+    for key in ("ROBOT_LIST_URL", "ROBOT_LIST_TOKEN", "FRONT_API_URL", "FRONT_API_TOKEN", "JOB_SIGNING_KEY"):
         monkeypatch.delenv(key, raising=False)
     get_settings.cache_clear()
     get_models_config.cache_clear()

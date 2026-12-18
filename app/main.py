@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.inspection.flow import LOGGER_ERROR, RunStatus
+from app.results.calview import calview_label, calview_pdf_name
 from app.results.report import build_report, report_filename
 from app.core.security import RateLimiter, SecurityHeadersMiddleware
 from app.inspection.manager import InspectionManager
@@ -21,6 +22,7 @@ from app.inspection.parsers import ansi_segments
 from app.robot.robot_list import DEFAULT_MODEL, MODEL_ALIASES, NOT_REGISTERED, RobotDirectory, normalize_serial
 from app.core.settings import get_settings
 from app.core.validation import InputError
+from app.relay.worker import RelayWorker
 from app.results.viewer import LAYOUTS, viewer_url
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -75,16 +77,24 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
         settings.robot_list_url, settings.robot_list_token, settings.robot_list_refresh_sec,
     )
     start_limiter = RateLimiter(settings.start_rate_limit, settings.start_rate_window_sec)
+    # 앞단(구글 Apps Script) 연동. 설정이 있을 때만 켠다 (app/relay)
+    relay = RelayWorker(settings, manager, robots, models_config) if settings.relay_enabled else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cleanup = asyncio.create_task(manager.run_cleanup_loop())
         robot_refresh = asyncio.create_task(robots.run_refresh_loop())
+        relay_poll = asyncio.create_task(relay.run_forever()) if relay else None
         yield
+        # 새 요청은 더 가져오지 않는다
+        if relay_poll:
+            relay_poll.cancel()
         cleanup.cancel()
         robot_refresh.cancel()
         # 서버를 끌 때 진행 중인 점검은 정리 단계까지 끝낸다
         await manager.shutdown()
+        if relay:
+            await relay.drain()
 
     docs_kwargs = (
         {"docs_url": None, "redoc_url": None, "openapi_url": None}
@@ -190,6 +200,30 @@ def create_app(manager: InspectionManager | None = None) -> FastAPI:
         if not path.is_file():
             return HTMLResponse("", status_code=404)
         return FileResponse(path, media_type="application/octet-stream")
+
+    @app.get("/runs/{run_id}/calview", response_class=HTMLResponse)
+    def calview_page(request: Request, run_id: str):
+        """캘리 확인 3D 화면 (app/web/static/calview.js). 데이터가 없으면 결과 화면으로 돌려보낸다."""
+        run, not_found = get_run_or_404(request, run_id)
+        if not_found:
+            return not_found
+        if not run.calview or run.status == RunStatus.RUNNING:
+            return RedirectResponse(f"/runs/{run.id}", status_code=303)
+        return templates.TemplateResponse(
+            request, "calview.html",
+            {"run": run, "label": calview_label(run), "pdf_name": calview_pdf_name(run)},
+        )
+
+    @app.get("/runs/{run_id}/calview.json.gz")
+    def calview_data(run_id: str):
+        """3D 화면용 데이터 (gzip JSON). 화면 JS가 직접 압축을 푼다 (Content-Encoding을 붙이지 않는다)."""
+        run = manager.get(run_id)
+        if run is None or not run.calview:
+            return HTMLResponse("", status_code=404)
+        path = settings.data_dir / "runs" / run.id / run.calview
+        if not path.is_file():
+            return HTMLResponse("", status_code=404)
+        return FileResponse(path, media_type="application/gzip")
 
     @app.get("/runs/{run_id}/report.pdf")
     async def run_report(run_id: str):

@@ -1,0 +1,23 @@
+/* 캘리 확인 3D 화면 (calview.js). front용 Calview.html에도 그대로 들어간다 */
+.cv { display: flex; flex-direction: column; gap: 10px; }
+.cv-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 14px; }
+.cv-bar label { color: #444; }
+.cv-view { position: relative; width: 100%; aspect-ratio: 2 / 1; background: #000; border-radius: 8px; overflow: hidden; }
+.cv-view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.cv-guide { position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed rgba(80, 170, 255, .9); pointer-events: none; }
+.cv-guide.cv-v { top: 0; bottom: 0; left: 50%; right: auto; border-top: 0; border-left: 1px dashed rgba(80, 170, 255, .6); }
+.cv-guide[hidden] { display: none; }
+.cv-hint { position: absolute; left: 10px; bottom: 8px; color: #aaa; font-size: 12px; pointer-events: none; }
+.cv-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ddd; font-size: 15px; }
+.cv-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 720px) { .cv-steps { grid-template-columns: 1fr; } }
+.cv-step { border: 2px solid #e5e7eb; border-radius: 10px; padding: 10px; }
+.cv-step.cv-active { border-color: #2563eb; }
+.cv-step.cv-done { border-color: #16a34a; }
+.cv-step h3 { margin: 0 0 4px; font-size: 15px; }
+.cv-step p { margin: 0 0 8px; font-size: 12px; color: #555; }
+.cv-step img { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; background: #111; border-radius: 6px; display: block; margin-top: 8px; }
+.cv-btn { font: inherit; font-size: 14px; padding: 7px 12px; margin-right: 6px; border-radius: 8px; border: 1px solid #2563eb; background: #fff; color: #2563eb; cursor: pointer; }
+.cv-btn.cv-primary { background: #2563eb; color: #fff; }
+.cv-btn:disabled { opacity: .4; cursor: default; }
+.cv-msg { font-size: 14px; color: #333; }

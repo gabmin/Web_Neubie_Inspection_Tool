@@ -21,7 +21,7 @@ models:
     calib_topics:
       - /combine_ground_msg
       - /combine_msg
-    calib_record_seconds: 20  # 사용자 결정 (기존 툴은 30초)
+    calib_record_seconds: 13  # 사용자 결정 2026-12-18: 3D 캘리 확인용. 녹화 준비에 R2는 2.5초쯤 걸려 13초면 데이터 10초 이상 (처음 20초, 기존 툴은 30초)
     # 카메라 영상 클립 (5.5). reduced가 없는 카메라는 full을 쓴다.
     camera_record_seconds: 5
     camera_use_reduced: true

@@ -10,7 +10,7 @@
 
 ## 1. 한 줄 요약
 
-로그인 없는 웹페이지에서 버튼 하나로, **서버가 들고 있는 bastion 계정과 로봇 공용 비밀번호**로 로봇에 SSH 접속해 정해진 점검 명령(QC, 데이터 로거 정지/재시작, 20초 녹화, 녹화 파일 삭제)을 실행한다.
+로그인 없는 웹페이지에서 버튼 하나로, **서버가 들고 있는 bastion 계정과 로봇 공용 비밀번호**로 로봇에 SSH 접속해 정해진 점검 명령(QC, 데이터 로거 정지/재시작, 13초 녹화, 녹화 파일 삭제)을 실행한다.
 작업자는 **기체 시리얼 번호만** 입력한다. 접속할 IP와 기종은 서버가 사내 로봇 목록(구글 시트)에서 찾는다. 임의 명령 실행·터미널 기능은 없다.
 **가장 큰 위험은 "주소를 아는 누구나 bastion이 닿는 아무 IP에 대해 점검을 시작할 수 있다"는 점**이고, 운영 전에 앞단 접근 제어가 필요하다(6장).
 
@@ -38,7 +38,7 @@
    - (R3만) 점검 시작 때와 qc 뒤 `systemctl is-active` / `sudo systemctl start autonomy-perception-2d.service`: 평소 켜져 있어야 하는데 R3 qc가 멈추는 서비스가 꺼져 있으면 켬. 서비스명은 `config/models.yaml`의 고정값
    - `sudo systemctl stop autonomy-data-logger.service`
    - `ros2 topic info <토픽> -v` (publisher 확인)
-   - `rm -rf <bag 경로> && timeout --signal=INT 20 ros2 bag record -o <bag 경로> <토픽들>` (캘리 20초)
+   - `rm -rf <bag 경로> && timeout --signal=INT 13 ros2 bag record -o <bag 경로> <토픽들>` (캘리 13초)
    - `ros2 bag info <bag 경로>`
    - (SFTP로 bag 다운로드)
    - `rm -rf <bag 경로들>` (정리, **항상 실행**)
@@ -59,6 +59,8 @@
 | GET | `/runs/{id}/events` | 진행 상황 (SSE) | 상세 로그는 보내지 않음 |
 | POST | `/runs/{id}/stop` | 점검 중지 | CSRF 확인. 중지해도 정리는 실행 |
 | GET | `/runs/{id}/report.pdf` | 결과 PDF | |
+| GET | `/runs/{id}/calview` | 캘리 확인 3D 화면 (three.js, 캡처 3장을 PDF 뒤에 붙임) | 점검 화면과 같은 엄격한 CSP. three.js·pdf-lib은 서버 파일(`/static/vendor`) |
+| GET | `/runs/{id}/calview.json.gz` | 3D 화면용 포인트클라우드 (녹화 앞 10초, mm 정수) | 그 점검이 만든 파일만. 좌표뿐이고 IP·경로 없음 |
 | GET | `/runs/{id}/files/{name}` | 뷰어용 MCAP 파일 | 그 점검이 만든 파일 이름만 허용(경로 조작 불가). Range 지원 |
 | GET | `/runs/{id}/layouts/vdcheck-{kind}.json` | 뷰어 레이아웃 | |
 | GET | `/viewer/...` | 브라우저 뷰어(Lichtblick) 정적 파일 | |
@@ -108,7 +110,7 @@
 
 | # | 위험 | 심각도 | 지금의 완화 | 남는 위험 |
 |---|---|---|---|---|
-| R1 | 주소를 아는 누구나 점검을 시작할 수 있다 → 로봇의 **데이터 로거를 잠시 멈추고** 20초 녹화·삭제를 한다 | 중간 (로거는 기체를 껐다 켜면 자동으로 다시 켜진다) | 정리 단계 무조건 실행, 같은 로봇 잠금, 속도 제한, 실행 기록 | 운영 데이터가 1~2분 비고, 악의적 반복 시 반복적으로 멈춤 |
+| R1 | 주소를 아는 누구나 점검을 시작할 수 있다 → 로봇의 **데이터 로거를 잠시 멈추고** 13초 녹화·삭제를 한다 | 중간 (로거는 기체를 껐다 켜면 자동으로 다시 켜진다) | 정리 단계 무조건 실행, 같은 로봇 잠금, 속도 제한, 실행 기록 | 운영 데이터가 1~2분 비고, 악의적 반복 시 반복적으로 멈춤 |
 | R2 | 로봇 IP 허용 대역은 두지 않았다(사용자 결정). 다만 2026-12-11부터 작업자는 IP를 넣지 못하고 시리얼만 넣으며, **사내 로봇 목록에 있는 IP로만 접속한다** | 낮음 (전에는 높음) | 목록 IP만 사용, 형식 검증, 속도 제한, 실행 기록 | 로봇 목록 시트를 고칠 수 있는 사람은 접속 대상을 바꿀 수 있다 |
 | R3 | 결과 주소(`/runs/{id}`)를 아는 사람은 그 점검의 QC 결과·녹화 데이터·카메라 영상을 볼 수 있다 | 중간 | 주소는 추측 불가(128비트), 24시간 뒤 삭제 | 주소가 메신저 등으로 퍼지면 볼 수 있다 |
 | R4 | bastion 계정이 개인 계정이다 | 중간 | `.env`로만 관리 | 실행 기록상 모든 접속이 개인 계정으로 남는다 → 공용 계정으로 바꿔야 한다 |
@@ -133,6 +135,7 @@
 | 구성요소 | 용도 | 라이선스 | 검토 포인트 |
 |---|---|---|---|
 | Lichtblick v1.30.0 (Foxglove Studio 오픈소스 포크) | 브라우저 뷰어. 소스에서 빌드해 서버가 직접 제공(외부 SaaS 아님), 소스 수정 없음 | MPL-2.0 | `/viewer` 경로에만 CSP를 완화: `'unsafe-inline'`, **`'unsafe-eval'`**(메시지 해석 코드를 실행 중에 만들기 때문에 필요), `wasm-unsafe-eval`. 대신 `connect-src 'self'`로 외부 전송을 막는다. 점검 화면 자체에는 이 완화가 없다 |
+| three.js r170, pdf-lib 1.17.1 | 캘리 확인 3D 화면, 캡처를 결과 PDF에 붙이기 (브라우저 안에서) | MIT (`app/web/static/vendor/*/LICENSE*`) | 사내 웹은 서버에 둔 파일(npm 원본 그대로, OrbitControls는 불러오는 경로 한 줄만 바꿈). Apps Script front는 정적 파일을 둘 수 없어 jsDelivr에서 같은 버전을 받고 **무결성 해시(SRI)** 로 내용이 바뀌면 거부한다(`scripts/build_front_calview.py`) |
 | Noto Sans CJK KR (부분집합) | 결과 PDF 한글 | SIL OFL 1.1 (`app/results/fonts/OFL.txt`) | |
 | Python 패키지 | FastAPI, asyncssh, mcap, fpdf2 등 | 각자 | `requirements.txt`에 버전 전부 고정. `pip-audit` 결과: Pillow 12.3.0에 알려진 취약점 → 13.0.0에서 해결. 13.0.0은 Python 3.11 이상만 지원하므로 **운영 서버는 Python 3.11 이상** |
 

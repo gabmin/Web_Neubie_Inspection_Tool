@@ -42,9 +42,23 @@ class Settings(BaseSettings):
     # 브라우저 뷰어(Lichtblick) 빌드 결과. scripts/build_viewer.sh로 만든다. 없으면 보기 버튼을 끈다
     viewer_dir: Path = BASE_DIR / "vendor" / "lichtblick-web"
 
+    # 앞단(구글 Apps Script) 연동 (app/relay). 셋 다 있으면 켜진다. 이 서버가 앞단에 묻는 방향만 쓴다(pull)
+    front_api_url: str | None = None  # apps_script/worker_api 웹 앱 주소
+    front_api_token: SecretStr | None = None  # worker_api 스크립트 속성 WORKER_TOKEN과 같은 값
+    job_signing_key: SecretStr | None = None  # front 스크립트 속성 JOB_SIGNING_KEY와 같은 값. 요청 서명 확인용
+    front_poll_sec: float = Field(default=5, ge=1)
+    job_max_age_sec: int = Field(default=600, ge=60)  # 이보다 오래된 요청은 거절 (재사용 방지)
+    allowed_email_domain: str = Field(default="neubility.co.kr", pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
+    front_rate_limit: int = Field(default=10, ge=1)  # 요청한 계정별로 front_rate_window_sec 안에 점검 횟수
+    front_rate_window_sec: int = Field(default=3600, ge=60)
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def relay_enabled(self) -> bool:
+        return bool(self.front_api_url and self.front_api_token and self.job_signing_key)
 
 
 @lru_cache

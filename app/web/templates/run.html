@@ -139,8 +139,11 @@
   </table>
   {% else %}<p class="muted">녹화하지 않았습니다.</p>{% endif %}
   <p class="actions">
+    {% if run.calview and not running %}
+    <a class="btn btn-primary" href="/runs/{{ run.id }}/calview">캘리 확인 (3D 캡처 → PDF)</a>
+    {% endif %}
     {% if viewers.calib %}
-    <a class="btn btn-primary viewer-link" href="{{ viewers.calib }}" target="_blank" rel="noopener">RViz로 보기</a>
+    <a class="btn viewer-link" href="{{ viewers.calib }}" target="_blank" rel="noopener">RViz로 보기</a>
     <span class="hint">새 창에서 녹화 데이터가 반복 재생됩니다. 마우스로 돌리고(왼쪽 드래그) 확대(휠)할 수 있습니다.</span>
     {% else %}
     <button class="btn" disabled>RViz로 보기 ({{ "보기 프로그램 미설치" if not viewer_available else "데이터 없음" }})</button>

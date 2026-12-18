@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from pathlib import Path
 
 from app.robot import commands
 from app.results.bagconv import ConversionError, convert_db3_dir, extract_thumbnails
+from app.results.calview import CALVIEW_FILE, build_calview
 from app.core.models_config import RobotModel
 from app.inspection.parsers import (
     parse_bag_topic_counts,
@@ -128,6 +130,8 @@ class Run:
     serial: str = ""  # 기체 시리얼 번호 (작업자 입력). 예전 결과에는 없다
     # 결과 PDF용 카메라 대표 프레임: 카메라 name → run 폴더 안 thumbs/ 의 파일명
     thumbnails: dict[str, str] = field(default_factory=dict)
+    # 캘리 확인 3D 화면용 데이터 (run 폴더 안 파일명, app/results/calview.py). 만들지 못했으면 ""
+    calview: str = ""
     stop_requested: bool = False
     version: int = 0
     _subscribers: list[asyncio.Queue] = field(default_factory=list, repr=False)
@@ -185,6 +189,7 @@ class Run:
             calib_counts=data.get("calib_counts", {}), camera_counts=data.get("camera_counts", {}),
             logger_status=data.get("logger_status", ""), viewer_files=data.get("viewer_files", {}),
             thumbnails=data.get("thumbnails", {}), serial=data.get("serial", ""),
+            calview=data.get("calview", ""),
         )
 
     def to_dict(self) -> dict:
@@ -208,6 +213,7 @@ class Run:
             "camera_counts": self.camera_counts,
             "viewer_files": self.viewer_files,
             "thumbnails": self.thumbnails,
+            "calview": self.calview,
             "logger_status": self.logger_status,
             "logger_warning": self.logger_warning,
             "version": self.version,
@@ -519,6 +525,14 @@ class Inspection:
             if result.skipped_topics:
                 self.run.add_log(f"[변환] 정의가 없어 뺀 토픽: {', '.join(result.skipped_topics)}")
             self.run.viewer_files[kind] = {"file": out.name, "end": _rfc3339(result.end_ns)}
+        # 캘리 확인 3D 화면용 데이터. 실패해도 점검 실패로 보지 않는다 (Lichtblick 보기는 그대로 된다)
+        try:
+            await asyncio.to_thread(
+                build_calview, self.local_calib, list(self.model.calib_topics), self.run_dir / CALVIEW_FILE
+            )
+            self.run.calview = CALVIEW_FILE
+        except (ConversionError, OSError, sqlite3.Error) as exc:
+            self.run.add_log(f"[캘리 3D 데이터 실패] {exc}")
         topics = dict(zip(self.model.camera_topics(), (cam.name for cam in self.model.cameras)))
         try:
             self.run.thumbnails = await asyncio.to_thread(

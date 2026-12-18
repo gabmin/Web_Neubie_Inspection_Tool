@@ -88,7 +88,7 @@
 | 2 | QC 점검 | `do_qc` | 7.2의 X11 문제 참고 |
 | 3 | 데이터 로거 정지 | `do_logger_stop` | |
 | 4 | 토픽 publisher 확인 | `do_check_publishers` | 0개면 녹화하지 않고 정리 단계로 |
-| 5 | 20초 녹화 (기존 툴은 30초, 사용자 결정) | `do_record` | `timeout --signal=INT` 유지 (bag이 제대로 닫히게) |
+| 5 | 13초 녹화 (기존 툴은 30초. 처음 20초였다가 2026-12-18 사용자 결정으로 13초: 녹화 준비 시간 빼고 10초 이상) | `do_record` | `timeout --signal=INT` 유지 (bag이 제대로 닫히게) |
 | 6 | 녹화 결과 검증 | `do_record` 후반 | 토픽별 메시지 수. **0개인 토픽이 있으면 점검 실패**(기존 툴은 경고만 했음) |
 | 7 | bag을 서버로 다운로드 | `do_download` | 작업자 PC가 아니라 서버에 저장. 캘리 bag과 카메라 bag 둘 다 |
 | 8 | 로봇의 bag 삭제 | `do_bag_delete` | |
@@ -117,6 +117,7 @@
   - Lichtblick 여는 방법(확인 완료): `/viewer/?openIn=web&ds=remote-file&ds.url=<MCAP 주소>&layoutUrl=<레이아웃 주소>&time=<녹화 끝 시각>`. `layoutUrl`의 파일 이름이 레이아웃 이름이 되고 같은 이름은 새것으로 바뀐다. 자동 재생 기능은 없어서, 화면 JS가 Lichtblick 저장소(`localStorage['fox.workspace']`)에 반복 재생을 켜 두고 `time`을 끝 시각으로 주면 처음으로 돌아가 재생을 시작한다(RepeatAdapter 동작). Lichtblick 소스는 고치지 않는다.
   - **기본 레이아웃을 새로 만들어** 두고(기존 `.rviz` 파일은 없음, `app/results/viewer.py`. 3D 패널에 녹화 토픽을 토픽별 단색으로 겹쳐 보인다), [RViz로 보기]를 누르면 해당 bag이 반복 재생되는 상태로 바로 열리게 한다. 작업자가 토픽이나 패널을 설정할 필요가 없어야 한다.
   - bag 파일 URL은 추측할 수 없는 임의 토큰으로 만들고, 보관 기간(**1일**)이 지나면 bag과 결과를 지운다.
+- **캘리 확인 3D 화면**(사용자 결정, 2026-12-18): 사람이 각도를 맞춰 벽·바닥이 일직선인지 보는 게 맞다고 보고, Lichtblick과 별도로 three.js 화면을 둔다. 녹화 앞 10초의 포인트클라우드를 RViz처럼 한 장씩 반복 재생(겹쳐 보기 1초도 가능)하고, 작업자가 ① 벽(위에서) ② 바닥(옆에서) ③ 전체 화면을 캡처하면 브라우저에서 pdf-lib로 결과 PDF 맨 뒤에 붙여 `…_캘리포함.pdf`로 내려받는다(서버·드라이브에 다시 올리지 않음). 자동 판정·수치는 넣지 않는다(기준이 없음, 애매하면 오토노미팀). 데이터: `app/results/calview.py`(점검의 다운로드 단계에서 `data/runs/<id>/calview.json.gz`, gzip JSON, int16 mm, 실패해도 흐름 계속). 화면: `app/web/static/calview.js`(공용)·`calview_page.js`(사내 웹 `/runs/{id}/calview`), three.js·pdf-lib은 `app/web/static/vendor`. front는 `scripts/build_front_calview.py`가 만든 `apps_script/front/Calview.html`(jsDelivr + SRI).
 - 이 방식은 **로봇에 아무것도 설치하지 않아도 된다**는 장점이 있다. 실시간 보기는 너무 느려서 쓰지 않는다(사용자 확정). **녹화본으로만 본다.**
 
 ### 5.5 카메라 영상 클립
@@ -138,7 +139,7 @@
 - **R3는 depth 카메라가 없다**(라이다로 바뀜). R3는 위 표에서 Depth L·R을 뺀 6대만 녹화한다(사용자 결정, 2026-12-09). 화면·PDF의 카메라 칸은 대수에 맞춰 2줄로 놓는다(8대 2×4, 6대 2×3).
 - R3 `qc`는 시작할 때 `autonomy-perception-2d`·`autonomy-QC-manager`를 멈추고, 원래는 종료 신호를 받으면 스스로 다시 켜지만(QC 사양서 REQ-QC-02) 이 앱은 마지막 항목에서 채널을 닫아 qc가 다시 켜지 못한다. 그래서 **평소 켜져 있어야 하는 perception-2d는 앱이 켠다**: 점검 시작 때(카메라 녹화 전, 켰으면 15초 기다림)와 qc 뒤(중지·끊김이면 정리 단계)에 꺼져 있으면 `sudo systemctl start`(사용자 결정, 2026-12-11. 앞서 다른 qc가 꺼 둔 채 남아 카메라 5대가 영상 없음으로 나온 일이 있었다). QC-manager는 평소 꺼져 있어야 하므로 건드리지 않는다. 대상은 `config/models.yaml`의 `ensure_active_services`. 실패해도 흐름은 계속하고 상세 로그에만 남긴다.
 - 용량을 줄이려고 **축소본(`reduced`) 압축 토픽**을 기본으로 쓴다. 원본 압축(`/image/compressed`)으로 바꾸는 건 설정값 하나로 할 수 있게 한다.
-- 녹화 시간 기본 5초, 설정으로 조절할 수 있게 한다. 캘리 녹화(20초)와 **별도 bag**으로 저장해서 캘리 bag 크기를 키우지 않는다.
+- 녹화 시간 기본 5초, 설정으로 조절할 수 있게 한다. 캘리 녹화(13초)와 **별도 bag**으로 저장해서 캘리 bag 크기를 키우지 않는다.
 - 녹화 후 `ros2 bag info`로 토픽별 메시지 수를 검증한다. 0개인 카메라는 결과 화면에 "영상 없음"으로 빨갛게 표시한다. 그 자체로 카메라 이상 신호다.
 - 보기: 결과 화면의 **[카메라 영상 보기]** 버튼으로 Lichtblick을 연다. Image 패널 8개를 2×4 격자로 배치한 레이아웃을 미리 만들어 두고, 반복 재생한다.
   - depth 포인트클라우드는 레이아웃에 넣지 않는다(사용자 결정).
@@ -198,7 +199,7 @@
 
 ## 8. 사용성 요구사항
 
-- UI는 한국어로, 현장 작업자 기준의 쉬운 말로 쓴다. 예: "로봇 연결 중", "QC 점검 중", "데이터 녹화 중 (20초)", "정리 중", "점검 완료".
+- UI는 한국어로, 현장 작업자 기준의 쉬운 말로 쓴다. 예: "로봇 연결 중", "QC 점검 중", "데이터 녹화 중 (13초)", "정리 중", "점검 완료".
 - 실패 메시지는 원인과 다음 행동을 같이 안내한다. 예: "로봇에 연결할 수 없습니다. IP와 로봇 전원을 확인하세요." / "토픽 데이터가 나오지 않습니다. 로봇이 정상 부팅됐는지 확인하세요."
 - 최근 점검 주소는 브라우저에 기억한다(localStorage, 비밀 정보 아님).
 - 노트북·태블릿 브라우저에서 깨지지 않게 반응형으로 만든다.
@@ -281,11 +282,13 @@ pre-commit install                                             # gitleaks 훅
 scripts/build_viewer.sh                                        # Lichtblick 빌드 → vendor/lichtblick-web (10~20분, 없으면 보기 버튼이 꺼진다)
 ```
 
-- 폴더: `app/`는 점검 서버. `core/`(설정·검증·보안·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(MCAP·PDF·뷰어), `web/`(템플릿·정적 파일). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 앞단 로그인 시험판: 회사 도메인 계정만, VD 공용 계정은 `VD_ACCOUNTS`). 전체 지도는 `README.md` "폴더 구조".
+- 폴더: `app/`는 점검 서버. `core/`(설정·검증·보안·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(MCAP·PDF·뷰어), `web/`(템플릿·정적 파일), `relay/`(앞단 연동: 요청 가져오기·검사·결과 올리기). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 작업자 화면: 회사 도메인 계정만·VD 공용 계정은 `VD_ACCOUNTS`, `worker_api/` 사무실 PC 전용 창구, `shared/JobsSheet.gs` 두 프로젝트 공통). 전체 지도는 `README.md` "폴더 구조".
+- 앞단 연동(보안팀 검토 뒤 방향, 2026-12-18): 앞단은 Apps Script, 비밀 정보는 사무실 PC에만. 사무실 PC가 `FRONT_POLL_SEC`마다 worker_api에 묻는다(밖으로만 연결). 요청은 front가 `JOB_SIGNING_KEY`로 HMAC 서명(`v1|id|serial|email|role|created_at`)하고, 사무실 PC가 `app/relay/jobs.py`에서 서명·10분 유효 시간·재사용(`data/relay_seen.json`)·도메인·시리얼을 다시 검사한다. 앞단으로는 `front_result`의 내용만 보낸다(로봇 IP·로그·경로 제외). 앞단용 결과 PDF도 IP를 빼고 파일 이름에 시리얼을 쓴다(`build_report(..., include_ip=False)`, 사용자 결정 2026-12-18). VD 공용 계정도 목록의 모든 기체를 점검할 수 있다(같은 날 결정). front의 결과는 본인 요청, **오늘(한국 시각) 것만** 보이고, worker_api가 하루 한 번(첫 claim 때) 지난 날짜의 끝난 요청 줄을 지우고 결과 파일(PDF·3D 데이터)을 휴지통으로 옮긴다(같은 날 결정). 점검 기록은 사무실 PC `data/audit.db`에 남는다. 실행 기록의 접속 칸은 `front:<이메일>`. `.env`의 `FRONT_API_URL`·`FRONT_API_TOKEN`·`JOB_SIGNING_KEY`가 모두 있어야 켜진다. 설치는 `apps_script/README.md`.
 - 구조: `app/core/settings.py`(환경변수·비밀 정보), `app/core/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/robot/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(`create_app` 팩토리).
 - 점검 흐름: `app/inspection/flow.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/inspection/manager.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/robot/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/inspection/parsers.py`(기존 툴 파싱 함수 이식), `app/inspection/qc_parser.py`(QC 요약), `app/core/validation.py`(작업자 입력 검증).
 - 시리얼 번호 → IP·기종: `app/robot/robot_list.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). `GET /robots/lookup?serial=`. `POST /runs`는 `serial`만 받고 서버가 목록에서 IP·기종을 찾는다. `/robots/lookup`은 시작 화면이 "R2 · IP"를 미리 보여주는 데 쓴다. 시리얼은 `Run.serial`, 결과 화면, PDF, 실행 기록에 남는다.
 - 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/web/templates/`, `app/web/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/core/security.py`, 실행 기록은 `app/core/audit.py`.
+- 캘리 3D: `GET /runs/{id}/calview`(화면), `GET /runs/{id}/calview.json.gz`(데이터, 화면 JS가 DecompressionStream으로 직접 푼다). `calview.js`를 고치면 `scripts/build_front_calview.py`를 다시 실행한다(`tests/test_calview.py`가 최신인지 검사).
 - 뷰어: `app/results/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
 - QC 예외: R3 qc가 `[QC 예외]`를 붙인 서비스와 `config/models.yaml`의 `qc_exempt_services`(Confluence QC 기능 사양서 표 8-1 그대로: R2 magnetometer-calibration·cpu-checker, R3는 여기에 perception-2d)는 상태가 달라도 통과, 화면·PDF에 "QC 예외"로 표시(사용자 결정, 2026-12-11).
 - 흐름 판정 규칙: QC 명령이 타임아웃 등으로 실패해도 녹화는 계속한다. QC 불합격과 카메라 영상 없음은 흐름 실패가 아니라 결과로 표시한다. 캘리 토픽 publisher 0개·메시지 0개는 흐름 실패다. 로거가 다시 켜진 것을 확인하지 못하면 흐름 전체를 실패로 본다.

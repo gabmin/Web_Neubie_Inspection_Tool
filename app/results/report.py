@@ -34,9 +34,11 @@ STEP_LABEL = {
 }
 
 
-def report_filename(run: Run) -> str:
+def report_filename(run: Run, include_ip: bool = True) -> str:
+    """사내 웹: QC결과_<기종>_<IP>_<시각>.pdf. 앞단(front)용은 IP 대신 시리얼 (사용자 결정, 2026-12-18)."""
     stamp = datetime.fromisoformat(run.created_at).strftime("%Y%m%d-%H%M")
-    return f"QC결과_{run.model_label}_{run.robot_ip}_{stamp}.pdf"
+    who = run.robot_ip if include_ip else (run.serial or "robot")
+    return f"QC결과_{run.model_label}_{who}_{stamp}.pdf"
 
 
 class _Pdf(FPDF):
@@ -116,13 +118,15 @@ def _verdict(run: Run, qc_failed: int, no_video: int) -> tuple[str, tuple, tuple
     return "점검 완료 — 모든 항목 정상", OK, (230, 244, 234)
 
 
-def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
+def build_report(run: Run, model: RobotModel, run_dir: Path, include_ip: bool = True) -> bytes:
+    """결과 PDF. include_ip=False(앞단 front용)면 로봇 IP를 어디에도 넣지 않는다."""
     qc = run.qc_summary or {}
     sections = qc.get("sections", [])
     failed_items = [(s["title"], i) for s in sections for i in s["items"] if i["ok"] is False]
     no_video = [cam for cam in model.cameras if run.camera_counts and run.camera_counts.get(cam.name, 0) == 0]
 
-    pdf = _Pdf(f"로봇 QC 점검 결과 {run.model_label} {run.robot_ip}")
+    ip_text = f" {run.robot_ip}" if include_ip else (f" {run.serial}" if run.serial else "")
+    pdf = _Pdf(f"로봇 QC 점검 결과 {run.model_label}{ip_text}")
     pdf.alias_nb_pages()
     pdf.add_page()
 
@@ -131,13 +135,15 @@ def build_report(run: Run, model: RobotModel, run_dir: Path) -> bytes:
     finished = run.finished_at[11:19] if run.finished_at else "-"
     pdf.para(
         (f"시리얼 {run.serial}   ·   " if run.serial else "")
-        + f"기종 {run.model_label}   ·   로봇 IP {run.robot_ip}   ·   "
-        f"{run.created_at[:10]} {run.created_at[11:19]} 시작, {finished} 종료",
+        + f"기종 {run.model_label}   ·   "
+        + (f"로봇 IP {run.robot_ip}   ·   " if include_ip else "")
+        + f"{run.created_at[:10]} {run.created_at[11:19]} 시작, {finished} 종료",
         color=MUTED, size=10,
     )
     pdf.ln(3)
     if run.logger_warning:
-        pdf.banner(f"데이터 로거가 꺼져 있을 수 있습니다. 뉴빌리티 담당자에게 바로 알려주세요. (로봇 IP {run.robot_ip})",
+        where = f"로봇 IP {run.robot_ip}" if include_ip else f"시리얼 {run.serial}"
+        pdf.banner(f"데이터 로거가 꺼져 있을 수 있습니다. 뉴빌리티 담당자에게 바로 알려주세요. ({where})",
                    FAIL, (253, 236, 234))
     text, color, fill = _verdict(run, len(failed_items), len(no_video))
     details = []

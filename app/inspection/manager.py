@@ -79,6 +79,10 @@ class InspectionManager:
         self._tasks[run.id] = asyncio.create_task(_job())
         return run
 
+    @property
+    def has_capacity(self) -> bool:
+        return len(self._tasks) < self.settings.max_concurrent_runs
+
     def get(self, run_id: str) -> Run | None:
         return self.runs.get(run_id)
 

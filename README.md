@@ -18,12 +18,13 @@ app/                    점검 서버 (Python, FastAPI). 실행: uvicorn app.mai
 ├─ core/                공통 기반: 설정·비밀 정보, 기종 설정, 입력 검증, 보안 헤더·속도 제한, 실행 기록
 ├─ robot/               로봇 접속: bastion 경유 SSH, 로봇에 보내는 고정 명령, 시리얼 → IP·기종 목록
 ├─ inspection/          점검 흐름: 단계 실행과 무조건 정리, 백그라운드 실행·잠금, 원격 출력 파싱
-├─ results/             결과물: bag → MCAP 변환, 결과 PDF(폰트 포함), Lichtblick 레이아웃
-└─ web/                 화면: templates(HTML), static(CSS·JS)
-apps_script/            구글 Apps Script (로봇 목록 제공, 앞단 로그인 시험판) → apps_script/README.md
+├─ results/             결과물: bag → MCAP 변환, 결과 PDF(폰트 포함), Lichtblick 레이아웃, 캘리 3D 데이터(calview)
+├─ relay/               앞단(Apps Script) 연동: 요청 가져오기, 서명·유효 시간 검사, 진행 상황·결과 올리기
+└─ web/                 화면: templates(HTML), static(CSS·JS, 캘리 3D 화면 calview.js, vendor/ three.js·pdf-lib)
+apps_script/            구글 Apps Script (로봇 목록 제공, 작업자 화면 front, 사무실 PC 창구 worker_api) → apps_script/README.md
 config/                 기종별 설정(models.yaml), 로봇 목록 예시
 docs/                   설치·운영, 작업자 안내, 미확인 항목, qc 출력 형식
-scripts/                Lichtblick 빌드, 로봇 읽기 전용 조사 도구
+scripts/                Lichtblick 빌드, front용 캘리 3D 화면 만들기(build_front_calview.py), 로봇 읽기 전용 조사 도구
 tests/                  테스트와 가짜 bastion·로봇(tests/fakes)
 ```
 
