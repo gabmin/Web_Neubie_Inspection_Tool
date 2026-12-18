@@ -12,6 +12,7 @@ worker_api 동작 (apps_script/worker_api/Code.gs):
 import asyncio
 import base64
 import logging
+from datetime import datetime
 
 from app.core.models_config import ModelsConfig, RobotModel
 from app.core.settings import Settings
@@ -28,6 +29,11 @@ from app.robot.robot_list import DEFAULT_MODEL, NOT_REGISTERED, RobotDirectory
 log = logging.getLogger(__name__)
 
 PROGRESS_MIN_INTERVAL_SEC = 2.0
+
+
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
 FINISH_ATTEMPTS = 5
 FINISH_RETRY_DELAY_SEC = 10.0
 
@@ -75,16 +81,21 @@ class RelayWorker:
         self._handlers: set[asyncio.Task] = set()
         self._starting = 0  # 가져왔지만 아직 점검을 시작하지 않은 요청 수 (칸 계산에 넣는다)
         self._fail_logged = False
+        # 상태 표시용 (app/core/status.py): 앞단에 마지막으로 닿은 시각, 지금 닿지 않으면 그 이유
+        self.last_contact_at: str | None = None
+        self.front_error: str = ""
 
     # ── 가져오기 ─────────────────────────────────────────────
     async def run_forever(self) -> None:
         while True:
             try:
                 await self.poll_once()
+                self.front_error = ""
                 if self._fail_logged:
                     log.info("relay: front reachable again")
                     self._fail_logged = False
             except FrontError as exc:
+                self.front_error = str(exc)[:200]
                 # 인터넷이 끊기면 몇 초마다 같은 오류가 나므로 처음 한 번만 남긴다
                 if not self._fail_logged:
                     log.warning("relay: %s", exc)
@@ -99,6 +110,7 @@ class RelayWorker:
         if self._starting or not self.manager.has_capacity:
             return False
         data = await self.client.call("claim")
+        self.last_contact_at = _now_iso()
         raw = data.get("job")
         if not raw:
             return False

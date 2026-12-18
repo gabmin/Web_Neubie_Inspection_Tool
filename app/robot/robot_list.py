@@ -21,6 +21,7 @@ import threading
 import time
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import SecretStr
@@ -86,6 +87,7 @@ class RobotDirectory:
         self._csv_mtime: tuple[int, int] | None = None
         self._last_fetch = 0.0
         self._remote_loaded = False  # 시트에서(또는 저장본에서) 목록을 한 번이라도 읽었는지
+        self.last_refresh_at: str | None = None  # 시트에서 마지막으로 받은 시각 (상태 표시용)
         self._fetching: asyncio.Lock | None = None
         if self.url:
             self._load_cache()
@@ -135,6 +137,7 @@ class RobotDirectory:
                 tmp.replace(self.cache_path)
             except OSError as exc:
                 log.warning("robot list cache write failed: %s", exc)
+            self.last_refresh_at = datetime.now().astimezone().isoformat(timespec="seconds")
             log.info("robot list refreshed: %d robots", len(table))
             return True
 
@@ -176,6 +179,10 @@ class RobotDirectory:
             await self.refresh()
             entry = self._get(key)
         return entry
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._table)
 
     @property
     def available(self) -> bool:

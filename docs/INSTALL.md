@@ -10,6 +10,7 @@
   - 상태·재시작: `systemctl --user status vdcheck`, `systemctl --user restart vdcheck`
   - 로그: `journalctl --user -u vdcheck -f` (`service: started`, `robot list refreshed`가 보이면 정상)
   - 앞단에서 연결 확인: 작업 목록 시트 `status` 탭 B1(마지막으로 물은 시각)이 몇 초마다 바뀐다. front 화면의 "점검 서버 연결됨"도 이 값을 본다
+- **이 PC에서 상태 보기: 상단바 아이콘**(`scripts/status_tray.py`). 초록 정상 / 파랑 점검 중 / 노랑 앞단 연결 안 됨 / 빨강 꺼짐·응답 없음 / 회색 끄는 중. 누르면 오늘 점검 목록, 서버 로그 보기, 켜기·다시 시작·끄기. 점검 시작·끝(로거 경고), 서버 꺼짐, 앞단 연결 끊김은 알림으로 뜬다
 - 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(front에 "점검 서버가 꺼져 있습니다"). 로그아웃 뒤에도 돌리려면 `loginctl enable-linger`.
 - 예전 사내 웹 화면(`http://172.16.0.47:8000`, 로그인 없음)은 2026-12-18에 코드째 없앴다(사용자 결정). 화면은 front만 쓴다.
 
@@ -110,6 +111,18 @@ loginctl enable-linger $USER      # 로그아웃해도 계속 돌게
 
 - 처음 접속하는 bastion과 로봇의 SSH 호스트 키는 `data/known_hosts.json`에 자동으로 기록된다.
 - 이후 키가 바뀌면 점검이 "SSH 키가 예전과 다릅니다"로 중단된다. 로봇을 다시 설치한 경우처럼 **정상적인 변경임을 확인한 뒤에만** 그 항목(`"<IP>:22"`)을 지운다.
+
+### 상단바 상태 아이콘 (선택)
+
+서버가 몇 초마다 `data/status.json`(비밀 정보·로봇 IP 없음)을 쓰고, 아이콘이 그 파일과 `systemctl --user is-active vdcheck`만 읽는다. 포트를 쓰지 않는다.
+
+```bash
+sudo apt install gir1.2-ayatanaappindicator3-0.1          # 한 번만 (Ubuntu GNOME)
+/usr/bin/python3 scripts/status_tray.py --install-autostart # 로그인하면 자동으로 켜지게
+/usr/bin/python3 scripts/status_tray.py &                   # 지금 켜기
+```
+
+`.venv`가 아니라 시스템 파이썬으로 실행한다(GTK가 시스템에 있음). `DATA_DIR`을 바꿨다면 `--data-dir`로 알려 준다.
 
 ## 5. 운영
 

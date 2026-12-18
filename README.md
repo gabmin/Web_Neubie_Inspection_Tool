@@ -32,7 +32,7 @@ apps_script/            구글 Apps Script (로봇 목록 제공, 작업자 화�
 └─ front/src/           캘리 확인 3D 화면 원본(calview.js·css)과 three.js·pdf-lib 원본(vendor, 무결성 해시 계산용)
 config/                 기종별 설정(models.yaml), 로봇 목록 예시
 docs/                   설치·운영, 작업자 안내, 미확인 항목, qc 출력 형식
-scripts/                front용 캘리 3D 화면 만들기(build_front_calview.py), 로봇 읽기 전용 조사 도구
+scripts/                이 PC 상단바 상태 아이콘(status_tray.py), front용 캘리 3D 화면 만들기(build_front_calview.py), 로봇 읽기 전용 조사 도구
 tests/                  테스트와 가짜 bastion·로봇(tests/fakes)
 ```
 

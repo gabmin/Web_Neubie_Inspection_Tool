@@ -166,7 +166,7 @@ async def test_service_stop_finishes_running_inspection(env, tmp_path):
         return False
     relay.poll_once = fake_poll
     stop = asyncio.Event()
-    service = asyncio.create_task(serve(manager, robots, relay, stop))
+    service = asyncio.create_task(serve(manager, robots, relay, stop, status_interval=0.1))
     await asyncio.sleep(0.2)
     run = manager.start("R2", "10.0.0.1", "front:a@neubility.co.kr")
     for _ in range(200):  # 녹화 단계까지 기다린 뒤 끈다
@@ -178,3 +178,10 @@ async def test_service_stop_finishes_running_inspection(env, tmp_path):
     assert polls  # 켜져 있는 동안은 앞단에 물었다
     assert run.status != RunStatus.RUNNING
     assert_cleaned_up(run, robot)
+    # 이 PC의 상태 아이콘이 읽는 파일: 정상 종료 표시, 오늘 점검, 비밀 정보·로봇 IP 없음
+    text = (manager.settings.data_dir / "status.json").read_text(encoding="utf-8")
+    data = json.loads(text)
+    assert data["stopped_at"] and data["runs"][0]["requested_by"] == "a@neubility.co.kr"
+    assert data["robot_list"]["count"] == 0
+    for secret in ("10.0.0.1", PRIMARY, FALLBACK, BASTION_PW, "t" * 40, "k" * 40):
+        assert secret not in text

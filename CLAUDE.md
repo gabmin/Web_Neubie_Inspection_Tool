@@ -270,6 +270,7 @@ python3 -m virtualenv .venv && .venv/bin/pip install -r requirements-dev.txt   #
 .venv/bin/python -m app.main                                   # 점검 서버 실행 (.env 필요, 앞단 연동 값 없으면 안 켜짐)
 pre-commit install                                             # gitleaks 훅
 .venv/bin/python scripts/build_front_calview.py               # front용 캘리 3D 화면(Calview.html) 다시 만들기
+/usr/bin/python3 scripts/status_tray.py &                      # 이 PC 상단바 상태 아이콘 (시스템 파이썬 + gir1.2-ayatanaappindicator3-0.1)
 ```
 
 - 폴더: `app/`는 점검 서버(화면 없음). `core/`(설정·검증·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(bag 읽기·PDF·캘리 3D 데이터), `relay/`(앞단 연동: 요청 가져오기·검사·횟수 제한·결과 올리기). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 작업자 화면: 회사 도메인 계정만·VD 공용 계정은 `VD_ACCOUNTS`, `worker_api/` 사무실 PC 전용 창구, `shared/JobsSheet.gs` 두 프로젝트 공통). 전체 지도는 `README.md` "폴더 구조".
@@ -277,6 +278,7 @@ pre-commit install                                             # gitleaks 훅
 - 구조: `app/core/settings.py`(환경변수·비밀 정보), `app/core/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/robot/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(진입점: `build_service`로 설정 검사, `serve`가 앞단 가져오기·보관 기간 정리·로봇 목록 갱신을 돌리고 SIGTERM이면 진행 중 점검을 정리까지 기다림).
 - 점검 흐름: `app/inspection/flow.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/inspection/manager.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/robot/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/inspection/parsers.py`(기존 툴 파싱 함수 이식), `app/inspection/qc_parser.py`(QC 요약), `app/core/validation.py`(작업자 입력 검증).
 - 시리얼 번호 → IP·기종: `app/robot/robot_list.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). 요청의 `serial`로 서버가 목록에서 IP·기종을 찾는다(`app/relay/worker.py`). 시리얼은 `Run.serial`, 결과, PDF, 실행 기록에 남는다.
+- 이 PC의 상태 표시: 서버가 3초마다 `data/status.json`을 쓴다(`app/core/status.py`, 비밀 정보·로봇 IP 없음). `scripts/status_tray.py`(상단바 아이콘, 시스템 파이썬, app/를 불러오지 않음)가 그 파일과 systemd 상태로 색·메뉴·알림을 정한다. 판단 함수(`evaluate`, `events`)는 `tests/test_status.py`.
 - 상태 저장: 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 진행 상황은 `Run.subscribe()`로 relay가 받아 worker_api에 올린다. 실행 기록은 `app/core/audit.py`.
 - 캘리 3D: 데이터 `app/results/calview.py` → relay가 `calview_base64`로 worker_api에 올림 → front `getCalview`. 화면 원본 `apps_script/front/src/calview.js`·`calview.css`를 고치면 `scripts/build_front_calview.py`를 다시 실행한다(`tests/test_calview.py`가 최신인지 검사).
 - 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).

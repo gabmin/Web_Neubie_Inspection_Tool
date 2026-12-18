@@ -12,9 +12,11 @@ import asyncio
 import logging
 import signal
 import sys
+from datetime import datetime
 
 from app.core.models_config import ModelsConfig, get_models_config
 from app.core.settings import Settings, get_settings
+from app.core.status import STATUS_FILE, build_status, mark_stopped, write_status
 from app.inspection.manager import InspectionManager
 from app.relay.worker import RelayWorker
 from app.robot.robot_list import DEFAULT_MODEL, MODEL_ALIASES, RobotDirectory
@@ -54,9 +56,28 @@ def build_service(settings: Settings, models_config: ModelsConfig,
     return manager, robots, relay
 
 
+STATUS_INTERVAL_SEC = 3
+
+
+async def _status_loop(manager: InspectionManager, robots: RobotDirectory, relay: RelayWorker,
+                       stop: asyncio.Event, interval: float = STATUS_INTERVAL_SEC) -> None:
+    """data/status.json을 몇 초마다 새로 쓴다 (이 PC의 상단바 상태 아이콘용, app/core/status.py)."""
+    path = manager.settings.data_dir / STATUS_FILE
+    started_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    while True:
+        try:
+            data = build_status(manager, robots, relay, started_at)
+            data["stopping"] = stop.is_set()  # 끄는 중: 진행 중인 점검 정리를 기다리는 동안
+            write_status(path, data)
+        except Exception:
+            log.exception("status file write failed")
+        await asyncio.sleep(interval)
+
+
 async def serve(manager: InspectionManager, robots: RobotDirectory, relay: RelayWorker,
-                stop: asyncio.Event) -> None:
+                stop: asyncio.Event, status_interval: float = STATUS_INTERVAL_SEC) -> None:
     """stop이 켜질 때까지 요청을 가져오고, 끝나면 진행 중인 점검을 정리까지 마친다."""
+    status = asyncio.create_task(_status_loop(manager, robots, relay, stop, status_interval))
     loops = [
         asyncio.create_task(manager.run_cleanup_loop()),
         asyncio.create_task(robots.run_refresh_loop()),
@@ -73,6 +94,9 @@ async def serve(manager: InspectionManager, robots: RobotDirectory, relay: Relay
         # 진행 중인 점검은 정리 단계까지 끝내고, 결과 올리기를 기다린다
         await manager.shutdown()
         await relay.drain()
+        status.cancel()
+        await asyncio.gather(status, return_exceptions=True)
+        mark_stopped(manager.settings.data_dir / STATUS_FILE)
         log.info("service: stopped")
 
 
