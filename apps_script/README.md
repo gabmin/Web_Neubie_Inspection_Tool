@@ -100,7 +100,7 @@ front가 three.js로 보여 준다. 캡처 3장을 결과 PDF 뒤에 붙이는 �
    작업 목록 시트에 `calview_file_id` 칸이 생긴다(제목 줄은 코드가 맞춘다).
 2. **front:** `Code.gs`, `Index`, `JobsSheet`를 새 내용으로 바꾸고, HTML 파일 **`Calview`** 를 새로 만들어
    `front/Calview.html`을 붙인다. 새 버전으로 배포(권한은 그대로).
-   - `Calview.html`은 자동 생성 파일이다. 화면을 고칠 때는 `app/web/static/calview.js`·`calview.css`를 고치고
+   - `Calview.html`은 자동 생성 파일이다. 화면을 고칠 때는 `apps_script/front/src/calview.js`·`calview.css`를 고치고
      `.venv/bin/python scripts/build_front_calview.py`로 다시 만든다.
    - three.js·pdf-lib은 jsDelivr에서 받는다(무결성 해시로 검사). 회사 망에서 jsDelivr가 막혀 있으면 3D 화면이 뜨지 않는다.
 3. 새 점검부터 버튼이 보인다(이전 점검에는 3D 데이터가 없다).

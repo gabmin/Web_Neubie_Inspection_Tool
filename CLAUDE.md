@@ -4,6 +4,7 @@
 > 작성: Gabmin (뉴빌리티 RX팀)
 > 참고 자료: 기존 데스크탑 툴 `neubie_tool.py`와 그 개발 지침서(`legacy/OLD_GUIDE.md`). 프로젝트 `legacy/` 폴더에 둔다.
 > **"⚠️ 확인 필요" 표시가 있는 항목은 구현 전에 반드시 사용자에게 확인한다.**
+> **구조 변경(2026-12-18)**: 보안 검토 뒤 작업자 화면은 구글 Apps Script(front, 회사 계정 로그인)로 옮기고, 이 저장소의 `app/`은 **화면·열린 포트 없이** 사무실 PC에서 앞단 요청을 가져와 점검하는 서버가 됐다. 예전 FastAPI 사내 웹 화면, Lichtblick RViz·카메라 영상 보기, MCAP 변환은 코드째 없앴다(사용자 결정, 카메라 영상 클립 보기도 필요 없음). 아래 5~7장의 화면·웹 관련 문장은 요구사항 기록이며, 지금 구현은 14장과 `apps_script/README.md`를 따른다.
 
 ---
 
@@ -73,10 +74,10 @@
 
 ## 5. 자동 점검 흐름
 
-### 5.1 화면 흐름
+### 5.1 화면 흐름 (지금은 front: `apps_script/front`)
 1. **시작 화면**: 기체 시리얼 번호 입력 → **[점검 시작]** 버튼 하나. 서버가 사내 로봇 목록에서 IP와 기종을 찾는다. 목록에 없거나 IP가 비었으면 "등록된 기체가 없습니다." (기종 선택·IP 입력 칸은 없앰, 사용자 결정 2026-12-11)
 2. **진행 화면**: 단계 목록과 현재 단계, 진행률, 경과 시간. 기존 툴처럼 원격 출력을 그대로 흘려 보여주지 않고, 단계별로 "진행 중 / 완료 / 실패"만 크게 보여준다. 원격 출력(상세 로그)은 브라우저에 보내지 않고 서버의 `data/runs/<id>/log.txt`에만 남긴다(사용자 결정). 내부 경로·명령이 화면에 드러나지 않게 하기 위함. QC 원본 출력은 점검 결과이므로 결과 화면에 보여준다.
-3. **결과 화면**: QC 결과 + **[RViz로 보기]** 버튼 + 결과 다운로드
+3. **결과 화면**: QC 요약 + 결과 PDF 받기 + **[캘리 확인 (3D 캡처 → PDF)]** (RViz 보기는 2026-12-18 캘리 확인 3D로 대체)
 
 ### 5.2 서버가 실행하는 단계
 기존 툴의 함수를 순서대로 묶는다. 함수 이름은 `legacy/neubie_tool.py` 기준이다.
@@ -107,17 +108,12 @@
 - 웹에서는:
   - 원본 출력을 색상 유지한 채 보여준다(ANSI → HTML 변환, HTML 이스케이프 필수).
   - 출력에서 항목별 결과를 파싱해 **통과/불합격 요약 표**를 맨 위에 보여준다. 출력 형식과 판정 규칙은 `docs/QC_OUTPUT.md`를 따른다(정상 샘플 기준, 불합격 샘플은 없음).
-  - 스크린샷 대신 결과를 PDF로 내려받게 한다. 파일 이름은 `QC결과_<기종>_<IP>_<YYYYMMDD-HHMM>.pdf`. (구현: `app/results/report.py`, `GET /runs/{id}/report.pdf`. fpdf2 + `app/results/fonts`의 Noto Sans KR 한글 부분집합(OFL, 라이선스 `app/results/fonts/OFL.txt`). 판정 요약·단계·QC 불합격 항목·녹화·카메라 대표 프레임을 앞에, QC 항목별 결과와 색상 유지 원본을 뒤에 둔다)
+  - 스크린샷 대신 결과를 PDF로 내려받게 한다. 파일 이름은 `QC결과_<기종>_<IP>_<YYYYMMDD-HHMM>.pdf`. (구현: `app/results/report.py`. 앞단(front)용은 IP 대신 시리얼. fpdf2 + `app/results/fonts`의 Noto Sans KR 한글 부분집합(OFL, 라이선스 `app/results/fonts/OFL.txt`). 판정 요약·단계·QC 불합격 항목·녹화·카메라 대표 프레임을 앞에, QC 항목별 결과와 색상 유지 원본을 뒤에 둔다)
 
 ### 5.4 RViz 보기
 - 기존 툴은 녹화한 bag을 작업자 노트북으로 받아 로컬에서 `ros2 bag play --loop` + `rviz2`로 봤다.
-- 웹에서는 **서버에 저장된 bag을 브라우저 뷰어로 연다.**
-  - 뷰어: **Lichtblick** (Foxglove Studio의 오픈소스 포크)를 서버에서 자체 호스팅한다. 외부 SaaS로 로봇 데이터를 보내지 않는다.
-  - bag 형식: 로봇은 기본 형식(`.db3`, sqlite3)으로 녹화하고, 서버가 다운로드 뒤 ROS 없이 **MCAP으로 변환**한다(`app/results/bagconv.py`). `.db3`에는 메시지 정의가 없으므로 `app/results/msgdefs.py`의 표준 타입 정의(PointCloud2, CompressedImage)를 붙인다. 정의가 없는 타입의 토픽은 빼고 로그에 남긴다. 로봇에서 `-s mcap` 녹화가 되면 변환을 건너뛸 수 있다(미확인, OPEN_QUESTIONS B11).
-  - Lichtblick 여는 방법(확인 완료): `/viewer/?openIn=web&ds=remote-file&ds.url=<MCAP 주소>&layoutUrl=<레이아웃 주소>&time=<녹화 끝 시각>`. `layoutUrl`의 파일 이름이 레이아웃 이름이 되고 같은 이름은 새것으로 바뀐다. 자동 재생 기능은 없어서, 화면 JS가 Lichtblick 저장소(`localStorage['fox.workspace']`)에 반복 재생을 켜 두고 `time`을 끝 시각으로 주면 처음으로 돌아가 재생을 시작한다(RepeatAdapter 동작). Lichtblick 소스는 고치지 않는다.
-  - **기본 레이아웃을 새로 만들어** 두고(기존 `.rviz` 파일은 없음, `app/results/viewer.py`. 3D 패널에 녹화 토픽을 토픽별 단색으로 겹쳐 보인다), [RViz로 보기]를 누르면 해당 bag이 반복 재생되는 상태로 바로 열리게 한다. 작업자가 토픽이나 패널을 설정할 필요가 없어야 한다.
-  - bag 파일 URL은 추측할 수 없는 임의 토큰으로 만들고, 보관 기간(**1일**)이 지나면 bag과 결과를 지운다.
-- **캘리 확인 3D 화면**(사용자 결정, 2026-12-18): 사람이 각도를 맞춰 벽·바닥이 일직선인지 보는 게 맞다고 보고, Lichtblick과 별도로 three.js 화면을 둔다. 녹화 앞 10초의 포인트클라우드를 RViz처럼 한 장씩 반복 재생(겹쳐 보기 1초도 가능)하고, 작업자가 ① 벽(위에서) ② 바닥(옆에서) ③ 전체 화면을 캡처하면 브라우저에서 pdf-lib로 결과 PDF 맨 뒤에 붙여 `…_캘리포함.pdf`로 내려받는다(서버·드라이브에 다시 올리지 않음). 자동 판정·수치는 넣지 않는다(기준이 없음, 애매하면 오토노미팀). 데이터: `app/results/calview.py`(점검의 다운로드 단계에서 `data/runs/<id>/calview.json.gz`, gzip JSON, int16 mm, 실패해도 흐름 계속). 화면: `app/web/static/calview.js`(공용)·`calview_page.js`(사내 웹 `/runs/{id}/calview`), three.js·pdf-lib은 `app/web/static/vendor`. front는 `scripts/build_front_calview.py`가 만든 `apps_script/front/Calview.html`(jsDelivr + SRI).
+- (2026-12-09~12-18) 서버가 bag을 MCAP으로 바꿔 자체 호스팅한 Lichtblick으로 반복 재생했다. 2026-12-18 화면을 front로 옮기면서 없앴다(캘리 확인 3D가 대신함).
+- **캘리 확인 3D 화면**(사용자 결정, 2026-12-18): 사람이 각도를 맞춰 벽·바닥이 일직선인지 보는 게 맞다고 보고, Lichtblick과 별도로 three.js 화면을 둔다. 녹화 앞 10초의 포인트클라우드를 RViz처럼 한 장씩 반복 재생(겹쳐 보기 1초도 가능)하고, 작업자가 ① 벽(위에서) ② 바닥(옆에서) ③ 전체 화면을 캡처하면 브라우저에서 pdf-lib로 결과 PDF 맨 뒤에 붙여 `…_캘리포함.pdf`로 내려받는다(서버·드라이브에 다시 올리지 않음). 자동 판정·수치는 넣지 않는다(기준이 없음, 애매하면 오토노미팀). 데이터: `app/results/calview.py`(점검의 다운로드 단계에서 `data/runs/<id>/calview.json.gz`, gzip JSON, int16 mm, 실패해도 흐름 계속). 화면 원본: `apps_script/front/src/calview.js`·`calview.css`, front에는 `scripts/build_front_calview.py`가 만든 `apps_script/front/Calview.html`(three.js·pdf-lib은 jsDelivr + SRI, 해시는 `apps_script/front/src/vendor`의 npm 원본으로 계산). 3D 데이터는 사무실 PC가 결과 폴더에 올리고 front가 읽는다.
 - 이 방식은 **로봇에 아무것도 설치하지 않아도 된다**는 장점이 있다. 실시간 보기는 너무 느려서 쓰지 않는다(사용자 확정). **녹화본으로만 본다.**
 
 ### 5.5 카메라 영상 클립
@@ -141,32 +137,28 @@
 - 용량을 줄이려고 **축소본(`reduced`) 압축 토픽**을 기본으로 쓴다. 원본 압축(`/image/compressed`)으로 바꾸는 건 설정값 하나로 할 수 있게 한다.
 - 녹화 시간 기본 5초, 설정으로 조절할 수 있게 한다. 캘리 녹화(13초)와 **별도 bag**으로 저장해서 캘리 bag 크기를 키우지 않는다.
 - 녹화 후 `ros2 bag info`로 토픽별 메시지 수를 검증한다. 0개인 카메라는 결과 화면에 "영상 없음"으로 빨갛게 표시한다. 그 자체로 카메라 이상 신호다.
-- 보기: 결과 화면의 **[카메라 영상 보기]** 버튼으로 Lichtblick을 연다. Image 패널 8개를 2×4 격자로 배치한 레이아웃을 미리 만들어 두고, 반복 재생한다.
-  - depth 포인트클라우드는 레이아웃에 넣지 않는다(사용자 결정).
-- 결과 PDF에는 카메라별 대표 프레임 1장씩을 썸네일로 넣는다. bag에서 JPEG를 그대로 꺼내면 된다(압축 이미지라 디코딩이 필요 없다). (구현: `app/results/bagconv.py`의 `extract_thumbnails`가 녹화 중간쯤 프레임을 `data/runs/<id>/thumbs/`에 꺼낸다)
+- 보기: (2026-12-18까지) Lichtblick Image 패널 격자로 반복 재생. 지금은 영상 보기 없음(사용자 결정, 필요 없음). 카메라별 영상 있음/없음과 PDF 대표 프레임으로 확인한다.
+- 결과 PDF에는 카메라별 대표 프레임 1장씩을 썸네일로 넣는다. bag에서 JPEG를 그대로 꺼내면 된다(압축 이미지라 디코딩이 필요 없다). (구현: `app/results/bagread.py`의 `extract_thumbnails`가 녹화 중간쯤 프레임을 `data/runs/<id>/thumbs/`에 꺼낸다)
 - 구현 전에 실제 용량을 잰다. 로봇에서 `ros2 topic bw <토픽>`과 `ros2 topic hz <토픽>`을 실행해 카메라별 대역폭을 확인하고, 5초 클립 예상 크기와 다운로드 시간을 사용자에게 보고한다.
 - 사내 NCC가 쓰는 Amazon Kinesis Video Streams는 depth 카메라를 볼 수 없어서 쓰지 않는다(사용자 확정). 카메라 확인은 **bag 녹화 방식만** 쓴다.
 
-## 6. 권장 아키텍처
+## 6. 아키텍처 (2026-12-18 보안 검토 뒤)
 
 ```
-[VD 작업자 브라우저]
-      │ (배포 단계에서 HTTPS·접근 제어용 앞단을 둔다)
+[작업자 브라우저] ──구글 로그인(회사 도메인만)──▶ [front: Apps Script]
+                                                    │ 서명한 요청을 작업 목록 시트에 적음
+[사무실 PC: python -m app.main] ──5초마다 밖으로(HTTPS)──▶ [worker_api: Apps Script] (요청 가져가기·진행·결과)
+  ├─ 점검 실행기 (asyncssh, 백그라운드 작업, 무조건 정리)
+  ├─ 결과 PDF, 캘리 3D 데이터
+  └─ SQLite 실행 기록, data/runs (24시간)
+      │ SSH
       ▼
-[웹 서버 (FastAPI)]
-  ├─ 점검 작업 실행기 (asyncssh, 백그라운드 작업)
-  ├─ 진행 상황 스트리밍 (SSE)
-  ├─ Lichtblick 정적 파일 + bag 파일 제공
-  └─ DB (SQLite): 점검 기록, 결과
-      │
-      ▼ SSH
 [bastion] ──▶ [로봇]
 ```
 
-- 백엔드: Python + FastAPI. 기존 툴의 파싱 로직(`_parse_publisher_count`, `_parse_bag_topic_counts`, `_log_logger_status`, `ansi_segments`)은 재사용한다.
-- 프론트엔드: 단순하게. FastAPI + Jinja2 + HTMX, 또는 Vue3 중 더 단순한 쪽.
-- **배포 방식은 아직 정하지 않는다(사용자 결정, 2026-12-07).** 먼저 코드를 테스트하고 다른 팀과 진행 방식을 논의한 뒤 정한다. 그때까지 Docker·리버스 프록시(Caddy 등)는 만들지 않고, 앱은 `uvicorn`으로 바로 실행한다. 특정 배포 방식에 묶이는 코드를 넣지 않는다.
-- **현재(2026-12-09): 사내망 시험 배포**. Gabmin 노트북 `http://172.16.0.47:8000`, 로그인 없음, 회사 안에서만 사용(사용자 결정). 자세한 내용은 `docs/INSTALL.md` 0장. 외부 공개 시 AWS라면 ALB + Cognito(사람별 계정)로 앞단 인증을 붙이고, 앱은 앞단이 넘긴 로그인 사용자 이름을 실행 기록에 남기도록 헤더 이름을 설정으로 빼는 방향(논의 결과).
+- 사무실 PC는 받는 포트가 없다. 비밀 정보(bastion, 로봇 비밀번호)는 사무실 PC `.env`에만 있다. 보안 검토 의견(2026-12-16): 상용 로그인 필수·자체 로그인 금지, 인터넷에 열린 앱이 로봇에 직접 접속 금지, EC2 대신 로컬 PC.
+- 백엔드: Python (asyncssh, fpdf2, pydantic). 기존 툴의 파싱 로직(`_parse_publisher_count`, `_parse_bag_topic_counts`, `_log_logger_status`, `ansi_segments`)은 재사용했다.
+- 현재(2026-12-18): 사무실 PC 역할을 Gabmin 노트북이 함(사용자 서비스 `vdcheck`, `docs/INSTALL.md` 0장). 회사 SSO(2027-02 예정)가 생기면 앞단 이전 검토.
 - 서버에는 ROS 2 설치가 필요 없게 하는 것을 목표로 한다. bag 변환 때문에 필요하면 별도 프로세스로 분리한다.
 
 ## 7. 보안 요구사항
@@ -175,7 +167,7 @@
 - bastion 계정, bastion 인증 정보, 로봇 비밀번호 후보는 모두 환경변수나 Secrets Manager에서만 읽는다.
 - `.env`는 `.gitignore`에 넣는다. `gitleaks` pre-commit을 걸어 둔다.
 - 비밀번호를 PTY로 보낼 때 로그에 기록되지 않게 한다. 비밀번호 프롬프트 줄과 비밀번호가 섞인 원격 출력 줄은 가리는(`****`) 대신 **아예 보여주지 않는다**(사용자 결정). 비밀번호는 코드 안에서도 `SecretStr`로만 들고, 보낼 때와 비교할 때만 꺼낸다. 기존 지침의 "`child.logfile`에 비밀번호가 남지 않게" 원칙을 그대로 지킨다.
-- 브라우저로 bastion 정보, 비밀번호, 서버 내부 경로를 보내지 않는다.
+- 앞단(front·시트·드라이브)으로 bastion 정보, 비밀번호, 서버 내부 경로, 로봇 IP를 보내지 않는다.
 
 ### 7.2 할 수 있는 일 최소화
 - 작업자 입력은 **기체 시리얼 번호**뿐이다(2026-12-11부터. 그 전에는 기종·로봇 IP). 형식(`[A-Z0-9][A-Z0-9_-]{0,39}`)을 검증하고, 접속 IP와 기종은 사내 로봇 목록에서만 가져온다. 그래서 목록에 없는 IP로는 접속하지 않는다.
@@ -187,15 +179,14 @@
   - X11 없이 `qc`를 실행하면 어떻게 되는지(멈춤, 에러, 정상 진행) 먼저 확인한다. 창을 못 열어서 멈추면, 창 띄우기를 건너뛰는 옵션이 `qc`에 있는지 보거나 서버에 가상 화면(Xvfb)을 두고 그 창은 무시한다.
 
 ### 7.3 남용 방지
-- IP 기준 요청 속도 제한, 특히 점검 시작 API에. (구현: `app/core/security.py`의 `RateLimiter`, 기본 접속 IP당 10분에 10번. 서버 전체 동시 점검은 기본 5개. `.env`의 `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC`, `MAX_CONCURRENT_RUNS`. 프록시 뒤에 두면 uvicorn `--proxy-headers --forwarded-allow-ips <프록시 IP>`로 실제 접속 IP를 받는다)
-- 실행 기록: 시간, 접속 IP, 기종, 로봇 IP, 단계별 결과, 로거 최종 상태. 웹에서 수정·삭제할 수 없게 한다. (구현: `app/core/audit.py`, `data/audit.db`(SQLite). 웹 경로 없음. 보기: `.venv/bin/python -m app.core.audit`. 보관 기간이 지나도 지우지 않는다)
-- 보관 기간(기본 24시간)이 지난 bag·MCAP·결과 파일은 10분마다 지운다(`InspectionManager.cleanup_expired`). 서버를 다시 켜면 보관 기간 안의 `result.json`을 다시 읽어 결과 화면을 살린다.
+- 요청 속도 제한. (구현: `app/relay/ratelimit.py`, 요청한 계정별 기본 1시간에 10번(`FRONT_RATE_LIMIT`, `FRONT_RATE_WINDOW_SEC`). 서버 전체 동시 점검은 기본 5개(`MAX_CONCURRENT_RUNS`))
+- 실행 기록: 시간, 요청 계정(`front:<이메일>`), 기종, 로봇 IP, 단계별 결과, 로거 최종 상태. 웹에서 수정·삭제할 수 없게 한다. (구현: `app/core/audit.py`, `data/audit.db`(SQLite). 웹 경로 없음. 보기: `.venv/bin/python -m app.core.audit`. 보관 기간이 지나도 지우지 않는다)
+- 보관 기간(기본 24시간)이 지난 bag·결과 파일은 10분마다 지운다(`InspectionManager.cleanup_expired`). 서버를 다시 켜면 보관 기간 안의 `result.json`을 다시 읽는다.
 
 ### 7.4 기본 웹 보안
-- HTTPS 전용, HSTS, 보안 헤더(CSP, X-Content-Type-Options, X-Frame-Options 등).
-- 점검 시작은 POST로만 받고, Origin 확인 등 CSRF 방어를 넣는다.
-- 운영 환경에서는 디버그 모드와 `/docs`를 끈다. 사용자에게는 스택 트레이스를 보여주지 않는다.
-- 의존성 버전 고정, `pip-audit`. (구현: 보안 헤더는 `app/core/security.py`의 `SecurityHeadersMiddleware`. 점검 화면은 인라인 스크립트 없는 엄격한 CSP, `/viewer`만 Lichtblick이 요구하는 `'unsafe-inline'`·`'unsafe-eval'`·`wasm-unsafe-eval`을 허용하되 `connect-src 'self'`로 외부 전송을 막는다. HSTS는 HTTPS 요청에만. Referrer-Policy는 `same-origin`(`no-referrer`면 같은 사이트 POST의 Origin이 null이 되어 CSRF 검사에 걸린다). 예상 못 한 오류는 한국어 안내만 보여준다. 감사: `.venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip`. Pillow 13.0.0이 Python 3.11 이상만 지원해서 운영 서버는 Python 3.11 이상을 쓴다)
+- (사내 웹 화면이 있던 때: HTTPS·HSTS·CSP 등 보안 헤더, CSRF, `/docs` 끄기. 화면을 없애면서 해당 코드도 없앴다)
+- 지금: 사무실 PC는 받는 포트 없음. 로그인·HTTPS는 구글(Apps Script)이 처리하고, front 서버 함수마다 계정 도메인을 다시 확인한다. 요청은 HMAC 서명, worker_api는 토큰.
+- 의존성 버전 고정, `pip-audit` (`.venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip`). Pillow 13.0.0이 Python 3.11 이상만 지원해서 운영 PC는 Python 3.11 이상을 쓴다.
 
 ## 8. 사용성 요구사항
 
@@ -260,12 +251,12 @@
 - [x] bastion 계정을 `.env` 수정만으로 공용 계정으로 바꿀 수 있다
 - [x] R2/R3를 골라 점검할 수 있고, 기종별 값은 `config/models.yaml`에만 있다 (실제 R2·R3 점검 완료)
 - [x] 기본 비밀번호가 틀린 기체는 자동으로 예비 비밀번호로 접속된다 (가짜 환경으로 검증. 실제 시험 기체 2대는 모두 기본 비밀번호)
-- [x] 작업자는 [점검 시작] 한 번으로 QC → 녹화 → 정리까지 끝내고, 결과와 RViz 화면을 본다 (실제 R2·R3)
-- [x] 카메라 영상 클립을 한 화면에서 볼 수 있고(R2 8대, R3 6대), 영상이 안 나온 카메라는 빨갛게 표시된다
+- [x] 작업자는 [점검 시작] 한 번으로 QC → 녹화 → 정리까지 끝내고, 결과와 캘리 3D 화면을 본다 (실제 R2·R3, front 경유)
+- [x] 카메라를 녹화하고(R2 8대, R3 6대), 영상이 안 나온 카메라는 "영상 없음"으로 표시된다 (영상 보기는 2026-12-18 없앰)
 - [x] 어떤 단계에서 실패·중지·브라우저 종료가 일어나도 bag 삭제와 로거 재시작이 실행된다 (실패·중지는 가짜 환경, 정상 흐름은 실제 로봇)
 - [x] 같은 로봇·같은 상태에서 기존 툴과 판정이 같다 (R2, `docs/OPEN_QUESTIONS.md` "기존 툴과 비교")
-- [ ] 앱 코드 수정 없이 앞단에 접근 제어를 붙일 수 있다 (구조는 준비됨. 실제로 붙이는 것은 배포 때)
-- [x] 명령 한 줄(`uvicorn`)로 서버가 뜬다
+- [x] 접근 제어: 구글 회사 계정 로그인(front), 사무실 PC는 받는 포트 없음 (2026-12-18)
+- [x] 명령 한 줄(`python -m app.main`)로 서버가 뜬다
 - [x] `SECURITY_REVIEW.md`가 작성되어 있다
 
 ## 14. 개발 명령
@@ -276,21 +267,20 @@
 python3 -m virtualenv .venv && .venv/bin/pip install -r requirements-dev.txt   # 이 PC에는 python3-venv가 없어 virtualenv 사용
 .venv/bin/python -m pytest -q                                  # 전체 테스트
 .venv/bin/python -m pytest tests/test_app.py::test_healthz     # 테스트 하나
-APP_ENV=development .venv/bin/uvicorn app.main:create_app --factory --reload   # 로컬 실행 (.env 필요)
+.venv/bin/python -m app.main                                   # 점검 서버 실행 (.env 필요, 앞단 연동 값 없으면 안 켜짐)
 pre-commit install                                             # gitleaks 훅
-.venv/bin/python -m tests.fakes.dev_server --port 8010         # 가짜 로봇 위에서 화면 확인 (IP별 시나리오는 파일 맨 위 설명)
-scripts/build_viewer.sh                                        # Lichtblick 빌드 → vendor/lichtblick-web (10~20분, 없으면 보기 버튼이 꺼진다)
+.venv/bin/python scripts/build_front_calview.py               # front용 캘리 3D 화면(Calview.html) 다시 만들기
 ```
 
-- 폴더: `app/`는 점검 서버. `core/`(설정·검증·보안·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(MCAP·PDF·뷰어), `web/`(템플릿·정적 파일), `relay/`(앞단 연동: 요청 가져오기·검사·결과 올리기). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 작업자 화면: 회사 도메인 계정만·VD 공용 계정은 `VD_ACCOUNTS`, `worker_api/` 사무실 PC 전용 창구, `shared/JobsSheet.gs` 두 프로젝트 공통). 전체 지도는 `README.md` "폴더 구조".
-- 앞단 연동(보안팀 검토 뒤 방향, 2026-12-18): 앞단은 Apps Script, 비밀 정보는 사무실 PC에만. 사무실 PC가 `FRONT_POLL_SEC`마다 worker_api에 묻는다(밖으로만 연결). 요청은 front가 `JOB_SIGNING_KEY`로 HMAC 서명(`v1|id|serial|email|role|created_at`)하고, 사무실 PC가 `app/relay/jobs.py`에서 서명·10분 유효 시간·재사용(`data/relay_seen.json`)·도메인·시리얼을 다시 검사한다. 앞단으로는 `front_result`의 내용만 보낸다(로봇 IP·로그·경로 제외). 앞단용 결과 PDF도 IP를 빼고 파일 이름에 시리얼을 쓴다(`build_report(..., include_ip=False)`, 사용자 결정 2026-12-18). VD 공용 계정도 목록의 모든 기체를 점검할 수 있다(같은 날 결정). front의 결과는 본인 요청, **오늘(한국 시각) 것만** 보이고, worker_api가 하루 한 번(첫 claim 때) 지난 날짜의 끝난 요청 줄을 지우고 결과 파일(PDF·3D 데이터)을 휴지통으로 옮긴다(같은 날 결정). 점검 기록은 사무실 PC `data/audit.db`에 남는다. 실행 기록의 접속 칸은 `front:<이메일>`. `.env`의 `FRONT_API_URL`·`FRONT_API_TOKEN`·`JOB_SIGNING_KEY`가 모두 있어야 켜진다. 설치는 `apps_script/README.md`.
-- 구조: `app/core/settings.py`(환경변수·비밀 정보), `app/core/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/robot/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(`create_app` 팩토리).
+- 폴더: `app/`는 점검 서버(화면 없음). `core/`(설정·검증·실행 기록), `robot/`(SSH·명령 템플릿·로봇 목록), `inspection/`(점검 흐름·실행기·파싱), `results/`(bag 읽기·PDF·캘리 3D 데이터), `relay/`(앞단 연동: 요청 가져오기·검사·횟수 제한·결과 올리기). `apps_script/`는 구글 Apps Script(`robot_list/` 운영 중, `front/` 작업자 화면: 회사 도메인 계정만·VD 공용 계정은 `VD_ACCOUNTS`, `worker_api/` 사무실 PC 전용 창구, `shared/JobsSheet.gs` 두 프로젝트 공통). 전체 지도는 `README.md` "폴더 구조".
+- 앞단 연동(보안팀 검토 뒤 방향, 2026-12-18): 앞단은 Apps Script, 비밀 정보는 사무실 PC에만. 사무실 PC가 `FRONT_POLL_SEC`마다 worker_api에 묻는다(밖으로만 연결). 요청은 front가 `JOB_SIGNING_KEY`로 HMAC 서명(`v1|id|serial|email|role|created_at`)하고, 사무실 PC가 `app/relay/jobs.py`에서 서명·10분 유효 시간·재사용(`data/relay_seen.json`)·도메인·시리얼을 다시 검사한다. 앞단으로는 `front_result`의 내용만 보낸다(로봇 IP·로그·경로 제외). 앞단용 결과 PDF도 IP를 빼고 파일 이름에 시리얼을 쓴다(`build_report(..., include_ip=False)`, 사용자 결정 2026-12-18). VD 공용 계정도 목록의 모든 기체를 점검할 수 있다(같은 날 결정). front의 결과는 본인 요청, **오늘(한국 시각) 것만** 보이고, worker_api가 하루 한 번(첫 claim 때) 지난 날짜의 끝난 요청 줄을 지우고 결과 파일(PDF·3D 데이터)을 휴지통으로 옮긴다(같은 날 결정). 점검 기록은 사무실 PC `data/audit.db`에 남는다. 실행 기록의 접속 칸은 `front:<이메일>`. `.env`의 `FRONT_API_URL`·`FRONT_API_TOKEN`·`JOB_SIGNING_KEY`가 모두 있어야 서버가 켜진다. 설치는 `apps_script/README.md`.
+- 구조: `app/core/settings.py`(환경변수·비밀 정보), `app/core/models_config.py`(`config/models.yaml` 로딩과 셸 안전 형식 검증), `app/robot/ssh.py`(`RobotSession`: bastion 경유 접속, 비밀번호 후보, PTY 프롬프트 응답, 비밀번호 섞인 줄 숨김, accept-new 호스트 키, SFTP 다운로드), `app/main.py`(진입점: `build_service`로 설정 검사, `serve`가 앞단 가져오기·보관 기간 정리·로봇 목록 갱신을 돌리고 SIGTERM이면 진행 중 점검을 정리까지 기다림).
 - 점검 흐름: `app/inspection/flow.py`(`Inspection`: 5.2 단계 실행, 카메라 녹화 이후 무조건 정리, 연결 끊기면 재접속해서 정리, `Run`: 진행 상태·결과), `app/inspection/manager.py`(`InspectionManager`: 백그라운드 실행, 로봇 IP 잠금, 중지), `app/robot/commands.py`(원격 명령 템플릿. 로봇에 보내는 명령은 여기서만 만든다), `app/inspection/parsers.py`(기존 툴 파싱 함수 이식), `app/inspection/qc_parser.py`(QC 요약), `app/core/validation.py`(작업자 입력 검증).
-- 시리얼 번호 → IP·기종: `app/robot/robot_list.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). `GET /robots/lookup?serial=`. `POST /runs`는 `serial`만 받고 서버가 목록에서 IP·기종을 찾는다. `/robots/lookup`은 시작 화면이 "R2 · IP"를 미리 보여주는 데 쓴다. 시리얼은 `Run.serial`, 결과 화면, PDF, 실행 기록에 남는다.
-- 화면: `app/main.py`(시작 `/`, 점검 시작 `POST /runs`, 진행·결과 `/runs/{id}`, 진행 상황 SSE `/runs/{id}/events`, 중지 `POST /runs/{id}/stop`), `app/web/templates/`, `app/web/static/`(인라인 스크립트 없이 파일로만. CSP를 붙이기 위함). POST는 Origin/Referer가 같은 사이트일 때만 받는다. 결과 PDF `GET /runs/{id}/report.pdf`. 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 보안 헤더·속도 제한은 `app/core/security.py`, 실행 기록은 `app/core/audit.py`.
-- 캘리 3D: `GET /runs/{id}/calview`(화면), `GET /runs/{id}/calview.json.gz`(데이터, 화면 JS가 DecompressionStream으로 직접 푼다). `calview.js`를 고치면 `scripts/build_front_calview.py`를 다시 실행한다(`tests/test_calview.py`가 최신인지 검사).
-- 뷰어: `app/results/viewer.py`(레이아웃·뷰어 주소), `GET /runs/{id}/files/<mcap>`(그 점검이 만든 MCAP 이름만 허용, Range 지원), `GET /runs/{id}/layouts/vdcheck-{calib|camera}.json`, `/viewer/`(Lichtblick 정적 파일). 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
-- QC 예외: R3 qc가 `[QC 예외]`를 붙인 서비스와 `config/models.yaml`의 `qc_exempt_services`(Confluence QC 기능 사양서 표 8-1 그대로: R2 magnetometer-calibration·cpu-checker, R3는 여기에 perception-2d)는 상태가 달라도 통과, 화면·PDF에 "QC 예외"로 표시(사용자 결정, 2026-12-11).
+- 시리얼 번호 → IP·기종: `app/robot/robot_list.py`. 원본은 구글 시트 `ubase_robot_ip` main 탭(A 시리얼, B IP, C 기체 종류. R1·R2→R2, R3→R3). IP·종류는 사람이 시트에서 관리. 종류가 비면 R3. 서버가 Apps Script 웹 앱(`apps_script/robot_list/robot_list.gs`, `.env`의 `ROBOT_LIST_URL`·`ROBOT_LIST_TOKEN`)에서 주기적으로 가져와 `data/robots.json`에 저장(서버가 사내망이라 push 불가, pull). URL이 없으면 `config/robots.csv`(git 제외). 요청의 `serial`로 서버가 목록에서 IP·기종을 찾는다(`app/relay/worker.py`). 시리얼은 `Run.serial`, 결과, PDF, 실행 기록에 남는다.
+- 상태 저장: 점검 상태는 메모리에 두고 끝나면 `data/runs/<id>/result.json`에 저장하며, 서버를 다시 켜면 보관 기간 안의 결과를 다시 읽는다. 진행 상황은 `Run.subscribe()`로 relay가 받아 worker_api에 올린다. 실행 기록은 `app/core/audit.py`.
+- 캘리 3D: 데이터 `app/results/calview.py` → relay가 `calview_base64`로 worker_api에 올림 → front `getCalview`. 화면 원본 `apps_script/front/src/calview.js`·`calview.css`를 고치면 `scripts/build_front_calview.py`를 다시 실행한다(`tests/test_calview.py`가 최신인지 검사).
+- 가짜 로봇의 `ros2 bag record`는 실제 sqlite 형식과 CDR 메시지로 bag을 만든다(`tests/fakes/assets`의 JPEG 사용).
+- QC 예외: R3 qc가 `[QC 예외]`를 붙인 서비스와 `config/models.yaml`의 `qc_exempt_services`(Confluence QC 기능 사양서 표 8-1 그대로: R2 magnetometer-calibration·cpu-checker, R3는 여기에 perception-2d)는 상태가 달라도 통과, 결과·PDF에 "QC 예외"로 표시(사용자 결정, 2026-12-11).
 - 흐름 판정 규칙: QC 명령이 타임아웃 등으로 실패해도 녹화는 계속한다. QC 불합격과 카메라 영상 없음은 흐름 실패가 아니라 결과로 표시한다. 캘리 토픽 publisher 0개·메시지 0개는 흐름 실패다. 로거가 다시 켜진 것을 확인하지 못하면 흐름 전체를 실패로 본다.
 - `RobotSession.run`은 원격 종료코드가 0이 아니어도 예외를 내지 않고 `exit_status`로 돌려준다. 예외는 연결·인증·타임아웃·프롬프트 문제일 때만 나고, 모두 `user_message`(작업자용 문장)를 가진다.
 - `config/models.yaml`의 값은 원격 셸 명령에 들어간다. 새 필드를 추가하면 `models_config.py`에 형식 검증도 같이 넣는다.

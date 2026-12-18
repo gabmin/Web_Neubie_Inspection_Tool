@@ -1,4 +1,4 @@
-// 캘리 확인 3D 화면 (사내 웹 /runs/{id}/calview 와 Apps Script front 공용).
+// 캘리 확인 3D 화면 (Apps Script front).
 // front용 apps_script/front/Calview.html 은 scripts/build_front_calview.py 가 이 파일로 만든다. 고친 뒤 다시 만든다.
 //
 // 녹화 앞 10초의 포인트클라우드를 RViz처럼 한 장씩 반복 재생한다. 작업자가 각도를 맞춰

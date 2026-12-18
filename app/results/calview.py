@@ -22,9 +22,10 @@ import sys
 from array import array
 from pathlib import Path
 
-from app.results.bagconv import ConversionError, _db3_files
-from app.results.viewer import CALIB_COLORS
+from app.results.bagread import ConversionError, _db3_files
 
+# 토픽 순서대로: /combine_ground_msg 흰색(바닥), /combine_msg 빨간색(벽). RViz 점검 화면과 같은 색
+CALIB_COLORS = ["#ffffff", "#ff2020", "#29b6f6", "#66bb6a"]
 FORMAT_VERSION = 1
 CALVIEW_FILE = "calview.json.gz"  # run 폴더 안 파일명
 MAX_SECONDS = 10.0  # 화면에서 반복 재생할 길이 (녹화 앞쪽부터)

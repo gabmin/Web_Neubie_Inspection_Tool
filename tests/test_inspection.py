@@ -39,10 +39,9 @@ async def env(tmp_path):
         yield env
 
 
-def build_manager(env, tmp_path, calib_seconds=1, viewer_dir=None, **settings_overrides) -> InspectionManager:
+def build_manager(env, tmp_path, calib_seconds=1, **settings_overrides) -> InspectionManager:
     settings = Settings(
         **settings_overrides,
-        viewer_dir=viewer_dir or tmp_path / "no-viewer",
         bastion_host="127.0.0.1", bastion_port=env.bastion.port,
         bastion_user=BASTION_USER, bastion_password=BASTION_PW,
         robot_password_primary=PRIMARY, robot_password_fallback=FALLBACK,
@@ -102,10 +101,8 @@ async def test_normal_flow(env, manager, tmp_path):
     stamp = run.stamp
     assert (run_dir / f"cali_10-0-0-1_{stamp}" / f"cali_{stamp}_0.db3").exists()
     assert (run_dir / f"cam_10-0-0-1_{stamp}" / f"cam_{stamp}_0.db3").exists()
-    # 브라우저 뷰어용 MCAP도 만들어진다
-    assert set(run.viewer_files) == {"calib", "camera"}
-    assert (run_dir / run.viewer_files["calib"]["file"]).exists()
-    assert run.viewer_files["calib"]["end"].endswith("Z")
+    # 캘리 확인 3D 데이터도 만들어진다
+    assert run.calview and (run_dir / run.calview).exists()
     saved = json.loads((run_dir / "result.json").read_text())
     assert saved["status"] == "done"
     assert "worker_name" not in saved
@@ -297,11 +294,15 @@ async def test_status_stays_running_until_cleanup_done(env, manager):
     robot = await env.add_robot(IP, "linkxavier", Scenario(password=PRIMARY))
     run = manager.start("R2", IP, "203.0.113.5")
     seen_during_cleanup = []
-    while run.status == RunStatus.RUNNING:
+    real_touch = run.touch
+
+    def watch():  # 상태가 바뀔 때마다 그 자리에서 본다 (짧게 자며 들여다보면 바쁠 때 정리 구간을 놓친다)
         if run.step("bag_delete").status != StepStatus.PENDING or run.step("logger_start").status != StepStatus.PENDING:
-            seen_during_cleanup.append((run.step("logger_start").status, run.status))
-        await asyncio.sleep(0.005)
-    await manager.wait(run.id)
+            if run.step("logger_start").status != StepStatus.DONE:
+                seen_during_cleanup.append((run.step("logger_start").status, run.status))
+        real_touch()
+    run.touch = watch
+    await asyncio.wait_for(manager.wait(run.id), 60)
     # 정리 중에 본 상태는 모두 '진행 중'이었다
     assert seen_during_cleanup and all(status == RunStatus.RUNNING for _, status in seen_during_cleanup)
     assert run.status == RunStatus.DONE
@@ -329,7 +330,6 @@ async def test_camera_failure_does_not_stop_check(env, manager):
     assert run.step("camera").status == StepStatus.FAILED
     assert run.step("qc").status == StepStatus.DONE
     assert run.step("record").status == StepStatus.DONE
-    assert "camera" not in run.viewer_files
     assert_cleaned_up(run, robot)
 
 

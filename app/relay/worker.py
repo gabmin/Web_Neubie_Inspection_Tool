@@ -14,13 +14,13 @@ import base64
 import logging
 
 from app.core.models_config import ModelsConfig, RobotModel
-from app.core.security import RateLimiter
 from app.core.settings import Settings
 from app.core.validation import InputError
 from app.inspection.flow import Run, RunStatus
 from app.inspection.manager import InspectionManager
 from app.relay.client import FrontClient, FrontError
 from app.relay.jobs import JobRejected, RemoteJob, SeenJobs, verify_job
+from app.relay.ratelimit import RateLimiter
 from app.results.calview import calview_label
 from app.results.report import build_report, report_filename
 from app.robot.robot_list import DEFAULT_MODEL, NOT_REGISTERED, RobotDirectory

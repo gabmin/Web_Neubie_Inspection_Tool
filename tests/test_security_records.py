@@ -1,24 +1,24 @@
-"""9단계: 실행 기록, 속도 제한, 동시 점검 제한, 보안 헤더, 보관 기간."""
+"""실행 기록, 속도 제한, 동시 점검 제한, 보관 기간, 서버 시작·종료."""
 
 import asyncio
 import json
 import sqlite3
 from datetime import datetime, timedelta
 
-import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.core.audit import AuditLog
 from app.inspection.flow import RunStatus
 from app.inspection.manager import InspectionManager, ServerBusy
-from app.main import create_app
-from app.core.security import RateLimiter
+from app.core.settings import get_settings
+from app.main import ServiceConfigError, build_service, serve
+from app.relay.ratelimit import RateLimiter
 from tests.fakes.scenario import Scenario
 from tests.fakes.server import FakeEnv
-from tests.test_inspection import BASTION_PW, BASTION_USER, FALLBACK, PRIMARY, build_manager
+from tests.test_inspection import BASTION_PW, BASTION_USER, FALLBACK, PRIMARY, assert_cleaned_up, build_manager
 
 pytestmark = pytest.mark.anyio
-SAME_ORIGIN = {"origin": "http://testserver"}
 
 
 @pytest.fixture
@@ -30,10 +30,6 @@ def anyio_backend():
 async def env(tmp_path):
     async with FakeEnv(tmp_path / "fake", BASTION_USER, BASTION_PW) as env:
         yield env
-
-
-def client_for(app, base="http://testserver"):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=base)
 
 
 # ── 실행 기록 ─────────────────────────────────────────────
@@ -59,13 +55,6 @@ async def test_audit_records_run_without_secrets(env, tmp_path):
     dump = (tmp_path / "data" / "audit.db").read_bytes()
     for secret in (PRIMARY, FALLBACK, BASTION_PW):
         assert secret.encode() not in dump
-
-
-async def test_audit_not_exposed_on_web(env, tmp_path):
-    app = create_app(build_manager(env, tmp_path))
-    async with client_for(app) as c:
-        for path in ("/audit", "/audit.db", "/data/audit.db", "/static/../../data/audit.db"):
-            assert (await c.get(path)).status_code == 404
 
 
 def test_audit_cli_output(tmp_path, capsys, monkeypatch):
@@ -94,24 +83,9 @@ def test_rate_limiter_window():
     limiter = RateLimiter(2, 60, clock=lambda: now[0])
     assert limiter.allow("a") and limiter.allow("a")
     assert not limiter.allow("a")
-    assert limiter.allow("b")  # IP별로 따로 센다
+    assert limiter.allow("b")  # 계정별로 따로 센다
     now[0] = 61
     assert limiter.allow("a")
-
-
-async def test_start_rate_limited(env, tmp_path):
-    manager = build_manager(env, tmp_path, start_rate_limit=2)
-    manager.settings.robot_list_path.write_text("serial,ip,model\nT10-9-9-9,10.9.9.9,R2\n", encoding="utf-8")
-    app = create_app(manager)
-    async with client_for(app) as c:
-        codes = []
-        for _ in range(3):
-            r = await c.post("/runs", data={"serial": "T10-9-9-9"}, headers=SAME_ORIGIN)
-            codes.append(r.status_code)
-            if r.status_code == 303:
-                await manager.wait(r.headers["location"].rsplit("/", 1)[1])
-        assert codes == [303, 303, 429]
-        assert "요청이 너무 많습니다" in r.text
 
 
 async def test_max_concurrent_runs(env, tmp_path):
@@ -125,55 +99,6 @@ async def test_max_concurrent_runs(env, tmp_path):
     await asyncio.wait_for(manager.wait(first.id), 30)
     second = manager.start("R2", "10.0.0.2", "203.0.113.5")
     await asyncio.wait_for(manager.wait(second.id), 60)
-
-
-# ── 보안 헤더·오류 화면 ─────────────────────────────────────
-
-
-async def test_security_headers(env, tmp_path):
-    viewer = tmp_path / "viewer"
-    viewer.mkdir()
-    (viewer / "index.html").write_text("<html></html>")
-    app = create_app(build_manager(env, tmp_path, viewer_dir=viewer))
-    async with client_for(app) as c:
-        page = await c.get("/")
-        csp = page.headers["content-security-policy"]
-        assert "script-src 'self';" in csp and "unsafe" not in csp
-        assert "frame-ancestors 'none'" in csp
-        assert page.headers["x-frame-options"] == "DENY"
-        assert page.headers["x-content-type-options"] == "nosniff"
-        assert page.headers["referrer-policy"] == "same-origin"
-        assert "strict-transport-security" not in page.headers  # HTTP에는 붙이지 않는다
-
-        v = await c.get("/viewer/")
-        assert "'unsafe-eval'" in v.headers["content-security-policy"]
-        assert "connect-src 'self' blob: data:" in v.headers["content-security-policy"]
-    async with client_for(app, "https://testserver") as c:
-        assert "max-age=" in (await c.get("/")).headers["strict-transport-security"]
-
-
-async def test_unexpected_error_hides_details(env, tmp_path):
-    manager = build_manager(env, tmp_path)
-    app = create_app(manager)
-
-    def boom(run_id):
-        raise RuntimeError("secret internal detail /srv/app")
-
-    manager.get = boom
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False), base_url="http://testserver",
-    ) as c:
-        r = await c.get("/runs/x")
-    assert r.status_code == 500
-    assert "secret internal detail" not in r.text and "Traceback" not in r.text
-    assert "뉴빌리티 담당자" in r.text
-
-
-async def test_docs_off_in_production(env, tmp_path):
-    app = create_app(build_manager(env, tmp_path, app_env="production"))
-    async with client_for(app) as c:
-        assert (await c.get("/docs")).status_code == 404
-        assert (await c.get("/openapi.json")).status_code == 404
 
 
 # ── 보관 기간·재시작 ─────────────────────────────────────────
@@ -190,11 +115,7 @@ async def test_retention_and_restart(env, tmp_path):
     again = restarted.get(run.id)
     assert again is not None
     assert again.status == RunStatus.DONE and again.qc_summary == run.qc_summary
-    assert again.viewer_files == run.viewer_files and again.thumbnails == run.thumbnails
-    app = create_app(restarted)
-    async with client_for(app) as c:
-        assert "점검 완료" in (await c.get(f"/runs/{run.id}")).text
-        assert (await c.get(f"/runs/{run.id}/report.pdf")).status_code == 200
+    assert again.thumbnails == run.thumbnails and again.calview == run.calview
 
     # 보관 기간 전에는 지우지 않는다
     assert restarted.cleanup_expired(datetime.now().astimezone() + timedelta(hours=23)) == []
@@ -214,3 +135,46 @@ async def test_running_run_never_expires(env, tmp_path):
     assert manager.cleanup_expired(datetime.now().astimezone() + timedelta(days=30)) == []
     manager.stop(run.id)
     await asyncio.wait_for(manager.wait(run.id), 30)
+
+
+# ── 서버 시작·종료 (app/main.py) ─────────────────────────────
+
+
+def test_secrets_not_in_settings_repr():
+    text = repr(get_settings())
+    assert "test-bastion-pw" not in text
+
+
+async def test_service_needs_front_settings(env, tmp_path):
+    manager = build_manager(env, tmp_path)  # 앞단 연동 설정 없음
+    with pytest.raises(ServiceConfigError, match="FRONT_API_URL"):
+        build_service(manager.settings, manager.models_config, manager)
+
+
+async def test_service_stop_finishes_running_inspection(env, tmp_path):
+    """끌 때 새 요청은 더 가져오지 않고, 진행 중인 점검은 정리 단계까지 끝낸다."""
+    robot = await env.add_robot("10.0.0.1", "linkxavier", Scenario(password=PRIMARY))
+    manager = build_manager(
+        env, tmp_path, calib_seconds=5, front_api_url="https://front.invalid/exec",
+        front_api_token=SecretStr("t" * 40), job_signing_key=SecretStr("k" * 40), front_poll_sec=3600,
+    )
+    manager, robots, relay = build_service(manager.settings, manager.models_config, manager)
+    polls = []
+
+    async def fake_poll():
+        polls.append(1)
+        return False
+    relay.poll_once = fake_poll
+    stop = asyncio.Event()
+    service = asyncio.create_task(serve(manager, robots, relay, stop))
+    await asyncio.sleep(0.2)
+    run = manager.start("R2", "10.0.0.1", "front:a@neubility.co.kr")
+    for _ in range(200):  # 녹화 단계까지 기다린 뒤 끈다
+        if run.step("record").status.value == "running":
+            break
+        await asyncio.sleep(0.05)
+    stop.set()
+    await asyncio.wait_for(service, 60)
+    assert polls  # 켜져 있는 동안은 앞단에 물었다
+    assert run.status != RunStatus.RUNNING
+    assert_cleaned_up(run, robot)

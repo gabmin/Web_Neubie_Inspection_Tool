@@ -22,12 +22,12 @@ import sqlite3
 import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
 from app.robot import commands
-from app.results.bagconv import ConversionError, convert_db3_dir, extract_thumbnails
+from app.results.bagread import ConversionError, extract_thumbnails
 from app.results.calview import CALVIEW_FILE, build_calview
 from app.core.models_config import RobotModel
 from app.inspection.parsers import (
@@ -68,12 +68,6 @@ class Step:
     message: str = ""
     started_at: str | None = None
     finished_at: str | None = None
-
-
-def _rfc3339(ns: int) -> str:
-    """나노초 → 2026-12-07T05:00:00.123456789Z (Lichtblick의 time 주소 파라미터 형식)."""
-    sec, nsec = divmod(ns, 1_000_000_000)
-    return datetime.fromtimestamp(sec, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{nsec:09d}Z"
 
 
 def _now() -> str:
@@ -125,8 +119,6 @@ class Run:
     calib_counts: dict[str, int] = field(default_factory=dict)
     camera_counts: dict[str, int] = field(default_factory=dict)  # 카메라 name → 메시지 수
     logger_status: str = ""  # running / dead / failed / unknown, 정리 전이면 ""
-    # 브라우저 뷰어용 MCAP: "calib"/"camera" → {"file": 파일명, "end": 마지막 메시지 시각(RFC3339)}
-    viewer_files: dict[str, dict] = field(default_factory=dict)
     serial: str = ""  # 기체 시리얼 번호 (작업자 입력). 예전 결과에는 없다
     # 결과 PDF용 카메라 대표 프레임: 카메라 name → run 폴더 안 thumbs/ 의 파일명
     thumbnails: dict[str, str] = field(default_factory=dict)
@@ -187,7 +179,7 @@ class Run:
             error=data.get("error", ""), finished_at=data.get("finished_at"),
             qc_lines=data.get("qc_lines", []), qc_summary=data.get("qc_summary"),
             calib_counts=data.get("calib_counts", {}), camera_counts=data.get("camera_counts", {}),
-            logger_status=data.get("logger_status", ""), viewer_files=data.get("viewer_files", {}),
+            logger_status=data.get("logger_status", ""),
             thumbnails=data.get("thumbnails", {}), serial=data.get("serial", ""),
             calview=data.get("calview", ""),
         )
@@ -211,7 +203,6 @@ class Run:
             "qc_summary": self.qc_summary,
             "calib_counts": self.calib_counts,
             "camera_counts": self.camera_counts,
-            "viewer_files": self.viewer_files,
             "thumbnails": self.thumbnails,
             "calview": self.calview,
             "logger_status": self.logger_status,
@@ -507,25 +498,10 @@ class Inspection:
     async def _download(self, step: Step) -> str:
         assert self._session is not None
         await self._session.download(self.remote_calib, self.local_calib)
-        bags = [("calib", self.local_calib)]
         # 카메라 녹화가 실패했으면 받을 카메라 bag이 없다
         if self.run.step("camera").status == StepStatus.DONE:
             await self._session.download(self.remote_camera, self.local_camera)
-            bags.append(("camera", self.local_camera))
-        # 브라우저 뷰어용 MCAP으로 바꾼다. 실패해도 bag은 서버에 있으므로 점검 실패로 보지 않는다
-        failed = []
-        for kind, bag_dir in bags:
-            out = self.run_dir / f"{bag_dir.name}.mcap"
-            try:
-                result = await asyncio.to_thread(convert_db3_dir, bag_dir, out)
-            except ConversionError as exc:
-                self.run.add_log(f"[변환 실패] {bag_dir.name}: {exc}")
-                failed.append(kind)
-                continue
-            if result.skipped_topics:
-                self.run.add_log(f"[변환] 정의가 없어 뺀 토픽: {', '.join(result.skipped_topics)}")
-            self.run.viewer_files[kind] = {"file": out.name, "end": _rfc3339(result.end_ns)}
-        # 캘리 확인 3D 화면용 데이터. 실패해도 점검 실패로 보지 않는다 (Lichtblick 보기는 그대로 된다)
+        # 캘리 확인 3D 화면용 데이터. 실패해도 점검 실패로 보지 않는다 (bag은 서버에 있다)
         try:
             await asyncio.to_thread(
                 build_calview, self.local_calib, list(self.model.calib_topics), self.run_dir / CALVIEW_FILE
@@ -540,8 +516,6 @@ class Inspection:
             )
         except (ConversionError, OSError) as exc:
             self.run.add_log(f"[썸네일 실패] {exc}")
-        if failed:
-            return "서버에 저장됨 (화면 보기용 변환 일부 실패)"
         return "서버에 저장됨"
 
     # ── 8·9단계: 무조건 정리 ─────────────────────────────────

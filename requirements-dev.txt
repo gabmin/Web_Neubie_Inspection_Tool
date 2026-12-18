@@ -1,6 +1,5 @@
 -r requirements.txt
 pytest==9.2.0
-httpx==0.29.0
-mcap-ros2-support==0.7.0
+anyio==4.16.0  # pytest.mark.anyio (테스트의 비동기 실행)
 pre-commit
 pip-audit

@@ -51,16 +51,3 @@ def test_r3_has_six_cameras_without_depth():
     assert [c.name for c in r3.cameras] == ["front", "front_l", "front_r", "down", "rear_l", "rear_r"]
     assert not any("depth" in t for t in r3.camera_topics())
     assert len(get_models_config().models["R2"].cameras) == 8
-
-
-def test_camera_layout_rows():
-    from app.results.viewer import camera_layout
-    models = get_models_config().models
-    for code, per_row in (("R2", 4), ("R3", 3)):
-        layout = camera_layout(models[code])["layout"]
-        assert layout["direction"] == "column"
-        first_row = layout["first"]
-        # 한 줄의 패널 수
-        def count(node):
-            return 1 if isinstance(node, str) else count(node["first"]) + count(node["second"])
-        assert count(first_row) == per_row

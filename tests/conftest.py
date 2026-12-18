@@ -5,7 +5,6 @@ from app.core.settings import get_settings
 
 # 테스트용 가짜 값. 실제 비밀번호가 아니다.
 TEST_ENV = {
-    "APP_ENV": "development",
     "BASTION_USER": "test-bastion-user",
     "BASTION_PASSWORD": "test-bastion-pw",
     "ROBOT_PASSWORD_PRIMARY": "test-robot-pw-1",

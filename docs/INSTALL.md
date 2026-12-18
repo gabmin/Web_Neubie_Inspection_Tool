@@ -1,28 +1,17 @@
-# 서버 설치·운영 방법
+# 점검 서버(사무실 PC) 설치·운영 방법
 
-> 배포 방식(호스팅 위치, HTTPS, 접근 제어)은 아직 정하지 않았다. 이 문서는 **리눅스 서버 한 대에 직접 설치**하는 기준이다.
-> 운영 전에 `SECURITY_REVIEW.md` 6장의 접근 제어를 먼저 정할 것.
+> 구조: 작업자 화면은 구글 Apps Script(front), 이 저장소의 `app/`은 사무실 PC에서 도는 **점검 서버**다.
+> 서버는 화면도 받는 포트도 없고, 몇 초마다 앞단(worker_api)에 밖으로 물어서 요청을 가져온다.
+> Apps Script 쪽 설치는 `apps_script/README.md`.
 
-## 0. 현재 배포 상태 (2026-12-09)
+## 0. 현재 상태 (2026-12-18)
 
-**사내망 시험 배포**: Gabmin 노트북(`gabmin-950XFG`, 사내 IP `172.16.0.47`)에서 `http://172.16.0.47:8000`.
-
-- 로그인 없음, 회사 안에서만 사용 (사용자 결정: 보안은 보안 검토 회의 뒤에 정한다). 외부에 공개하지 않는다.
-- HTTP(HTTPS 아님). 뷰어(Lichtblick)는 HTTP 사내 IP에서도 동작 확인. 브라우저 콘솔의 COOP 헤더 무시 안내는 무해하다.
-- 사용자 서비스로 실행: `~/.config/systemd/user/vdcheck.service` (uvicorn `0.0.0.0:8000`, 운영 모드)
+- 점검 서버: Gabmin 노트북의 사용자 서비스 `~/.config/systemd/user/vdcheck.service` (`python -m app.main`). 나중에 사무실 상시 PC로 옮긴다.
   - 상태·재시작: `systemctl --user status vdcheck`, `systemctl --user restart vdcheck`
-  - 로그: `journalctl --user -u vdcheck -f`
-- 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(로그아웃 뒤에도 돌리려면 `loginctl enable-linger`). Wi-Fi IP가 바뀌면 주소도 바뀐다. 상시 운영·외부 공개(VD프렌즈) 때는 서버로 옮기고 접근 제어를 붙인다(AWS라면 ALB + Cognito, `SECURITY_REVIEW.md` 6장).
-
-### 다른 사무실에서 접속: Tailscale (2026-12-09 ~ 2026-12-14, 임시 시연, **종료함**)
-
-- **2026-12-14 종료**: Serve 끄고 로그아웃했다. 아래는 기록용.
-
-- 회사 tailnet(`neubility.co.kr`)은 무료 인원이 차서 HTTPS 공유(Serve)를 쓸 수 없었다. **임시로 Gabmin 개인 계정 tailnet**에 노트북을 연결했다(사용자 결정, 시연 뒤 해제).
-- 접속 주소: **https://gabmin-950xfg.tailc79fee.ts.net/** (그 tailnet에 들어온 사람만 열림, 정식 인증서)
-- 설정: `tailscale serve --bg 8000` → Tailscale이 HTTPS를 받아 `127.0.0.1:8000`으로 넘긴다. 앱은 프록시가 넘긴 접속자 IP(100.x)를 기록한다.
-- 보는 사람: Tailscale 설치 → 관리 화면(Users → Invite, 또는 Machines → 이 노트북 Share)으로 초대받아 로그인. 무료 개인 요금제는 3명까지.
-- 끝낼 때(순서대로): `tailscale serve --https=443 off`, `sudo tailscale logout`
+  - 로그: `journalctl --user -u vdcheck -f` (`service: started`, `robot list refreshed`가 보이면 정상)
+  - 앞단에서 연결 확인: 작업 목록 시트 `status` 탭 B1(마지막으로 물은 시각)이 몇 초마다 바뀐다. front 화면의 "점검 서버 연결됨"도 이 값을 본다
+- 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(front에 "점검 서버가 꺼져 있습니다"). 로그아웃 뒤에도 돌리려면 `loginctl enable-linger`.
+- 예전 사내 웹 화면(`http://172.16.0.47:8000`, 로그인 없음)은 2026-12-18에 코드째 없앴다(사용자 결정). 화면은 front만 쓴다.
 
 ## 1. 필요한 것
 
@@ -30,10 +19,9 @@
 |---|---|
 | OS | Linux (Ubuntu 22.04 이상 권장) |
 | Python | **3.11 이상** (Pillow 보안 패치 버전이 3.11 이상만 지원) |
-| 네트워크 | 서버 → `bastion.neubie.co.kr:22` 로 나가는 SSH가 되어야 한다. 그 밖의 외부 연결은 필요 없다 |
-| 디스크 | 점검 1건당 bag + MCAP (실제 크기는 로봇 테스트 후 확인). 24시간분을 둘 공간 |
-| 뷰어 빌드용 | git, Node.js(corepack 포함). 빌드 결과만 서버에 있으면 되므로 다른 PC에서 빌드해 복사해도 된다 |
-| 서버에 필요 없는 것 | ROS, Docker, 별도 폰트 |
+| 네트워크 | 나가는 연결만: `bastion.neubie.co.kr:22`(SSH), `script.google.com`·`script.googleusercontent.com`(HTTPS, worker_api·로봇 목록). **받는 포트는 없다** |
+| 디스크 | 점검 1건당 약 25~40MB(캘리 bag 13초 10~15MB, 카메라 bag 5초 15~20MB, 결과). 24시간분 |
+| 필요 없는 것 | ROS, Docker, 웹 서버, 별도 폰트 |
 
 ## 2. 설치
 
@@ -52,20 +40,13 @@ chmod 600 .env
 
 `.env`를 열어 값을 채운다. 키 설명은 `.env.example`에 있다.
 
-- `APP_ENV=production`
 - `BASTION_USER`, `BASTION_PASSWORD`: bastion 계정. 공용 계정으로 바꿀 때도 이 두 줄만 고친다
 - `ROBOT_PASSWORD_PRIMARY`, `ROBOT_PASSWORD_FALLBACK`: 로봇 비밀번호 후보(기본, 예비)
+- `FRONT_API_URL`, `FRONT_API_TOKEN`, `JOB_SIGNING_KEY`: 앞단 연동. **셋 다 없으면 서버가 켜지지 않는다** (`apps_script/README.md`)
+- `ROBOT_LIST_URL`, `ROBOT_LIST_TOKEN`: 로봇 목록 (아래)
 - `DATA_DIR`(선택): bag·결과·실행 기록을 둘 곳. 기본은 `./data`
 
 실제 값은 메신저·문서·git에 남기지 말고 서버의 `.env`에만 둔다.
-
-### 브라우저 뷰어 (Lichtblick)
-
-```bash
-scripts/build_viewer.sh          # 10~20분, 내려받는 패키지 약 2GB → vendor/lichtblick-web (약 42MB)
-```
-
-다른 PC에서 빌드했다면 `vendor/lichtblick-web` 폴더만 서버의 같은 위치로 복사한다. 이 폴더가 없으면 앱은 정상 동작하고, 결과 화면의 [RViz로 보기]·[카메라 영상 보기] 버튼만 "보기 프로그램 미설치"로 꺼진다.
 
 ### 기종 설정
 
@@ -73,7 +54,7 @@ scripts/build_viewer.sh          # 10~20분, 내려받는 패키지 약 2GB → 
 
 ### 시리얼 번호 → IP·기종 목록
 
-작업자는 시작 화면에 기체 시리얼 번호만 넣고, 서버가 이 목록에서 접속할 IP와 기종(R2/R3)을 찾는다. **목록이 없으면 점검을 시작할 수 없다.** 원본은 사내 구글 시트 `ubase_robot_ip`의 `main` 탭이다(A열 시리얼, B열 IP, C열 기체 종류). IP와 기체 종류는 사람이 시트에서 관리하고, 앱은 읽기만 한다. C열이 `R1`·`R2`면 R2, `R3`나 빈 값이면 R3로 본다. 목록에 없거나 IP가 비어 있으면 "등록된 기체가 없습니다."를 보여준다.
+작업자는 front에 기체 시리얼 번호만 넣고, 서버가 이 목록에서 접속할 IP와 기종(R2/R3)을 찾는다. **목록이 없으면 점검을 시작할 수 없다.** 원본은 사내 구글 시트 `ubase_robot_ip`의 `main` 탭이다(A열 시리얼, B열 IP, C열 기체 종류). IP와 기체 종류는 사람이 시트에서 관리하고, 앱은 읽기만 한다. C열이 `R1`·`R2`면 R2, `R3`나 빈 값이면 R3로 본다. 목록에 없거나 IP가 비어 있으면 "등록된 기체가 없습니다."를 보여준다.
 
 **권장: 구글 Apps Script 웹 앱에서 자동으로 가져오기.** 서버가 사내망 안에 있어서 구글이 서버로 보내는 방식은 안 되고, 서버가 5분마다(그리고 목록에 없는 시리얼을 물을 때 바로) 가져간다. 시트에 기체를 추가하면 따로 할 일이 없다.
 
@@ -92,44 +73,38 @@ scripts/build_viewer.sh          # 10~20분, 내려받는 패키지 약 2GB → 
 ## 3. 실행
 
 ```bash
-.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 \
-  --proxy-headers --forwarded-allow-ips 127.0.0.1
+.venv/bin/python -m app.main
 ```
 
-- 앱 포트(8000)는 외부에 열지 말고, 앞단 프록시만 연다.
-- `--forwarded-allow-ips`에는 앞단 프록시의 IP를 적는다. 그래야 속도 제한과 실행 기록에 실제 접속 IP가 남는다.
+- 설정이 잘못됐으면(앞단 연동 값 없음, `config/models.yaml` 형식 오류 등) 바로 오류를 남기고 끝난다.
+- 끌 때(Ctrl+C, `systemctl stop`) 새 요청은 더 가져오지 않고, **진행 중인 점검은 정리 단계(bag 삭제, 로거 재시작)까지 끝낸 뒤** 결과를 올리고 끝난다.
 
-### systemd 서비스 예시
+### systemd 사용자 서비스
 
-`/etc/systemd/system/vdcheck.service`:
+`~/.config/systemd/user/vdcheck.service`:
 
 ```ini
 [Unit]
-Description=VD friends robot check web
+Description=Robot remote check worker
 After=network-online.target
 
 [Service]
-User=vdcheck
-WorkingDirectory=/srv/vdcheck
-ExecStart=/srv/vdcheck/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+WorkingDirectory=/home/<사용자>/vdcheck
+ExecStart=/home/<사용자>/vdcheck/.venv/bin/python -m app.main
 Restart=on-failure
-# 진행 중인 점검은 서버를 끌 때도 정리 단계(bag 삭제, 로거 재시작)까지 끝낸다. 그 시간을 준다
+RestartSec=5
+# 진행 중인 점검은 끌 때도 정리 단계까지 끝낸다. 그 시간을 준다
 TimeoutStopSec=180
+Environment=PYTHONWARNINGS=ignore
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
 ```
 
 ```bash
-sudo systemctl enable --now vdcheck
+systemctl --user daemon-reload && systemctl --user enable --now vdcheck
+loginctl enable-linger $USER      # 로그아웃해도 계속 돌게
 ```
-
-### 앞단 프록시 설정 시 주의
-
-- HTTPS는 앞단에서 처리한다. HTTPS 요청에는 앱이 HSTS 헤더를 붙인다.
-- 진행 상황은 SSE(`/runs/<id>/events`)다. **응답 버퍼링을 끈다.** 예: nginx `proxy_buffering off;`, Caddy `flush_interval -1`.
-- 뷰어는 큰 MCAP 파일을 HTTP Range로 나눠 읽는다. Range 요청을 그대로 넘긴다.
-- 접근 제어(IP 허용 목록, Basic Auth, 이메일 인증 게이트)는 앞단에 붙인다. 앱 수정은 필요 없다.
 
 ## 4. 처음 실행할 때
 
@@ -140,21 +115,21 @@ sudo systemctl enable --now vdcheck
 
 | 할 일 | 방법 |
 |---|---|
-| 실행 기록 보기 | `.venv/bin/python -m app.core.audit` (최근 30건), `--limit 100` |
-| 점검 상세 로그 | `data/runs/<점검 id>/log.txt` (24시간 보관, 브라우저에는 보내지 않음) |
-| 보관 기간 | bag·결과는 24시간 뒤 자동 삭제(`RETENTION_HOURS`). 실행 기록(`data/audit.db`)은 지우지 않는다 |
-| 남용 방지 설정 | `.env`의 `MAX_CONCURRENT_RUNS`, `START_RATE_LIMIT`, `START_RATE_WINDOW_SEC` |
+| 실행 기록 보기 | `.venv/bin/python -m app.core.audit` (최근 30건), `--limit 100`. 접속 칸은 `front:<요청한 이메일>` |
+| 점검 상세 로그 | `data/runs/<점검 id>/log.txt` (24시간 보관, 앞단에는 보내지 않음) |
+| 보관 기간 | 서버의 bag·결과는 24시간 뒤 자동 삭제(`RETENTION_HOURS`). 실행 기록(`data/audit.db`)은 지우지 않는다. 앞단(시트·드라이브)의 결과는 다음 날 worker_api가 지운다 |
+| 남용 방지 설정 | `.env`의 `MAX_CONCURRENT_RUNS`(동시 점검), `FRONT_RATE_LIMIT`·`FRONT_RATE_WINDOW_SEC`(계정별 횟수) |
 | 백업 | `data/audit.db`, `data/known_hosts.json` |
 | 의존성 보안 점검 | `.venv/bin/pip install pip-audit && .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip` |
-| 서버 재시작 | 24시간 안의 점검 결과는 다시 켜도 화면·PDF로 볼 수 있다 |
 
 ## 6. 문제 해결
 
 | 증상 | 확인할 것 |
 |---|---|
-| 서버가 시작되지 않음 | `.env` 필수 값(`BASTION_USER`, `BASTION_PASSWORD`, `ROBOT_PASSWORD_PRIMARY`) 확인, `config/models.yaml` 형식 오류 메시지 확인 |
+| 서버가 시작되지 않음 | `journalctl --user -u vdcheck`의 오류. `.env` 필수 값(`BASTION_USER`, `BASTION_PASSWORD`, `ROBOT_PASSWORD_PRIMARY`, 앞단 연동 세 값), `config/models.yaml` 형식 |
+| front에 "점검 서버가 꺼져 있습니다" | 서비스 상태, 인터넷 연결, 로그의 `relay:` 경고(토큰이 worker_api의 `WORKER_TOKEN`과 다르면 unauthorized) |
+| 요청이 "거절"로 끝남 | 로그의 거절 이유: 서명 불일치(`JOB_SIGNING_KEY`가 front와 다름), 오래된 요청(PC 시계), 계정 도메인 |
 | 모든 점검이 "중계 서버에 연결할 수 없습니다" | 서버에서 `ssh <bastion 계정>@bastion.neubie.co.kr` 가 되는지 |
 | "중계 서버 인증에 실패했습니다" | `BASTION_USER`, `BASTION_PASSWORD` |
 | "로봇 비밀번호 인증에 실패했습니다" | 그 로봇이 기본·예비 비밀번호 어느 쪽도 아님 → 로봇 쪽 확인 |
-| 결과 화면에 빨간 "데이터 로거가 꺼져 있을 수 있습니다" | 해당 로봇에서 `systemctl status autonomy-data-logger.service` 확인 후 직접 시작 |
-| 진행 화면이 갱신되지 않음 | 앞단 프록시의 SSE 버퍼링 |
+| 결과에 빨간 "데이터 로거가 다시 켜지지 않았습니다" | 해당 로봇에서 `systemctl status autonomy-data-logger.service` 확인 후 직접 시작 |

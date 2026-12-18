@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.results.bagconv import ConversionError
+from app.results.bagread import ConversionError
 from app.results.calview import _keep, build_calview, parse_xyz
 
 ROOT = Path(__file__).resolve().parents[1]

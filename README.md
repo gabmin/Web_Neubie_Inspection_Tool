@@ -1,6 +1,14 @@
-# VD프렌즈용 원격 로봇 점검 웹툴
+# 로봇 원격 점검 (VD프렌즈·뉴빌리티 직원용)
 
-VD프렌즈 현장 작업자가 브라우저에서 **[점검 시작]** 한 번으로 뉴빌리티 로봇(R2/R3)의 QC 점검, 센서 데이터 녹화, 정리까지 끝내고 결과(QC 요약, 3D 보기, 카메라 영상, 결과 PDF)를 보는 웹 서비스입니다.
+작업자가 브라우저에서 기체 시리얼을 넣고 **[점검 시작]** 한 번으로 뉴빌리티 로봇(R2/R3)의 QC 점검, 센서 데이터 녹화, 정리까지 끝내고 결과(QC 요약, 결과 PDF, 캘리 확인 3D 캡처)를 받는 도구입니다.
+
+```
+작업자 브라우저 ──구글 로그인──▶ front (Apps Script, 회사 도메인만)
+                                   │  요청을 작업 목록 시트에 적음 (HMAC 서명)
+사무실 PC (이 저장소의 app/) ──5초마다 밖으로──▶ worker_api (Apps Script) ── 요청 가져가기 · 진행 상황 · 결과 올리기
+   │  비밀 정보(bastion·로봇 비밀번호)는 여기에만. 받는 포트 없음
+   └──SSH──▶ bastion ──▶ 로봇
+```
 
 | 문서 | 대상 |
 |---|---|
@@ -13,29 +21,27 @@ VD프렌즈 현장 작업자가 브라우저에서 **[점검 시작]** 한 번�
 ## 폴더 구조
 
 ```
-app/                    점검 서버 (Python, FastAPI). 실행: uvicorn app.main:create_app --factory
-├─ main.py              웹 주소(화면, 점검 시작·중지, 결과·PDF·뷰어 파일) 진입점
-├─ core/                공통 기반: 설정·비밀 정보, 기종 설정, 입력 검증, 보안 헤더·속도 제한, 실행 기록
+app/                    점검 서버 (사무실 PC, Python). 실행: python -m app.main  (화면·열린 포트 없음)
+├─ main.py              진입점: 설정 검사, 앞단 요청 가져오기·보관 기간 정리·로봇 목록 갱신, 끌 때 정리까지 기다림
+├─ core/                공통 기반: 설정·비밀 정보, 기종 설정, 입력 검증, 실행 기록
 ├─ robot/               로봇 접속: bastion 경유 SSH, 로봇에 보내는 고정 명령, 시리얼 → IP·기종 목록
 ├─ inspection/          점검 흐름: 단계 실행과 무조건 정리, 백그라운드 실행·잠금, 원격 출력 파싱
-├─ results/             결과물: bag → MCAP 변환, 결과 PDF(폰트 포함), Lichtblick 레이아웃, 캘리 3D 데이터(calview)
-├─ relay/               앞단(Apps Script) 연동: 요청 가져오기, 서명·유효 시간 검사, 진행 상황·결과 올리기
-└─ web/                 화면: templates(HTML), static(CSS·JS, 캘리 3D 화면 calview.js, vendor/ three.js·pdf-lib)
+├─ results/             결과물: bag 읽기(카메라 대표 사진), 결과 PDF(폰트 포함), 캘리 3D 데이터(calview)
+└─ relay/               앞단(Apps Script) 연동: 요청 가져오기, 서명·유효 시간·계정별 횟수 검사, 진행 상황·결과 올리기
 apps_script/            구글 Apps Script (로봇 목록 제공, 작업자 화면 front, 사무실 PC 창구 worker_api) → apps_script/README.md
+└─ front/src/           캘리 확인 3D 화면 원본(calview.js·css)과 three.js·pdf-lib 원본(vendor, 무결성 해시 계산용)
 config/                 기종별 설정(models.yaml), 로봇 목록 예시
 docs/                   설치·운영, 작업자 안내, 미확인 항목, qc 출력 형식
-scripts/                Lichtblick 빌드, front용 캘리 3D 화면 만들기(build_front_calview.py), 로봇 읽기 전용 조사 도구
+scripts/                front용 캘리 3D 화면 만들기(build_front_calview.py), 로봇 읽기 전용 조사 도구
 tests/                  테스트와 가짜 bastion·로봇(tests/fakes)
 ```
 
-실행 중 생기는 파일은 `data/`(점검 결과, 실행 기록, 호스트 키), 빌드한 뷰어는 `vendor/`에 있고 둘 다 git에 넣지 않습니다.
-
-빠르게 써 보기 (실제 로봇 없이, 가짜 bastion·로봇 위에서):
+실행 중 생기는 파일은 `data/`(점검 결과, 실행 기록, 호스트 키)에 있고 git에 넣지 않습니다.
 
 ```bash
 python3 -m virtualenv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q
-.venv/bin/python -m tests.fakes.dev_server     # http://127.0.0.1:8000 , IP 10.0.0.1 = 정상 로봇
+.venv/bin/python -m pytest -q          # 가짜 bastion·로봇·앞단으로 전체 흐름 테스트
+.venv/bin/python -m app.main           # 실제 실행 (.env 필요, docs/INSTALL.md)
 ```
 
-상태: 가짜 환경에서만 검증했고, 실제 로봇(R2·R3) 테스트와 배포 방식 결정이 남아 있습니다.
+상태(2026-12-18): 실제 R2·R3로 front → 사무실 PC → 로봇 점검까지 확인. 사무실 PC는 아직 갑민 노트북.

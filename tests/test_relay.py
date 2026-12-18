@@ -191,7 +191,7 @@ async def test_job_runs_and_reports(env, tmp_path):
     result = done["result"]
     assert result["serial"] == SERIAL and result["qc_summary"]["ok"] is True
     # 앞단에는 작업자가 볼 내용만 간다
-    for hidden in ("robot_ip", "client_ip", "qc_lines", "log", "viewer_files", "thumbnails", "camera_counts"):
+    for hidden in ("robot_ip", "client_ip", "qc_lines", "log", "thumbnails", "camera_counts"):
         assert hidden not in result
     assert IP not in str(result)
     assert len(result["cameras"]) == 8 and all(c["count"] > 0 for c in result["cameras"])
