@@ -38,6 +38,25 @@ tests/                  테스트와 가짜 bastion·로봇(tests/fakes)
 
 실행 중 생기는 파일은 `data/`(점검 결과, 실행 기록, 호스트 키)에 있고 git에 넣지 않습니다.
 
+## 서버 켜고 끄기
+
+점검 서버가 도는 PC(Linux)에서 실행합니다. 서버는 systemd 사용자 서비스 `vdcheck`로 등록되어 있어야 합니다(처음 등록: [docs/INSTALL.md](docs/INSTALL.md) 3장). `sudo`는 붙이지 않습니다.
+
+| 할 일 | 명령어 |
+|---|---|
+| 켜기 | `systemctl --user start vdcheck` |
+| 끄기 | `systemctl --user stop vdcheck` |
+| 다시 시작 (`.env`·코드를 바꾼 뒤) | `systemctl --user restart vdcheck` |
+| 상태 보기 | `systemctl --user status vdcheck` |
+| 로그 실시간 보기 (나가기: Ctrl+C) | `journalctl --user -u vdcheck -f` |
+| 자동 시작 켜기 / 끄기 | `systemctl --user enable vdcheck` / `systemctl --user disable vdcheck` |
+
+- 점검 중에 끄거나 다시 시작하면 진행 중인 점검을 정리 단계(bag 삭제, 로거 재시작)까지 끝낸 뒤 꺼집니다. 몇 분 걸릴 수 있으니 강제로 끄지(`kill -9`, PC 전원 끄기) 마세요. 로봇의 데이터 로거가 꺼진 채 남을 수 있습니다.
+- 로그에 `service: started`가 보이고 front 화면에 "점검 서버 연결됨"이 나오면 정상입니다.
+- 상단바 상태 아이콘 메뉴에서도 켜기·다시 시작·끄기를 할 수 있습니다.
+
+## 개발 명령
+
 ```bash
 python3 -m virtualenv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q          # 가짜 bastion·로봇·앞단으로 전체 흐름 테스트
