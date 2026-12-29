@@ -11,7 +11,7 @@
   - 로그: `journalctl --user -u vdcheck -f` (`service: started`, `robot list refreshed`가 보이면 정상)
   - 앞단에서 연결 확인: 작업 목록 시트 `status` 탭 B1(마지막으로 물은 시각)이 몇 초마다 바뀐다. front 화면의 "점검 서버 연결됨"도 이 값을 본다
 - **이 PC에서 상태 보기: 상단바 아이콘**(`scripts/status_tray.py`). 초록 정상 / 파랑 점검 중 / 노랑 앞단 연결 안 됨 / 빨강 꺼짐·응답 없음 / 회색 끄는 중. 누르면 오늘 점검 목록, 서버 로그 보기, 켜기·다시 시작·끄기. 점검 시작·끝(로거 경고), 서버 꺼짐, 앞단 연결 끊김은 알림으로 뜬다
-- 한계: 노트북을 끄거나 절전·로그아웃하면 멈춘다(front에 "점검 서버가 꺼져 있습니다"). 로그아웃 뒤에도 돌리려면 `loginctl enable-linger`.
+- 한계: 노트북을 끄거나 절전하면 멈춘다(front에 "점검 서버가 꺼져 있습니다"). 깨어나면 저절로 다시 묻는다. 로그아웃 뒤에도 돌게 `loginctl enable-linger`, 전원 연결 중 자동 절전은 끔(2026-12-29, 3장 "절전 막기"). 배터리로 쓰면 절전하니 전원에 꽂아 둔다.
 - 예전 사내 웹 화면(`http://172.16.0.47:8000`, 로그인 없음)은 2026-12-18에 코드째 없앴다(사용자 결정). 화면은 front만 쓴다.
 
 ## 1. 필요한 것
@@ -106,6 +106,19 @@ WantedBy=default.target
 systemctl --user daemon-reload && systemctl --user enable --now vdcheck
 loginctl enable-linger $USER      # 로그아웃해도 계속 돌게
 ```
+
+### 절전 막기 (전원 연결 중에만)
+
+절전하면 서버가 멈춰 front에서 점검할 수 없다. 서버로 쓰는 PC는 아래 두 가지를 해 둔다. 배터리일 때는 그대로 절전한다.
+
+```bash
+# 1) 전원 연결 중 자동 절전 끄기 (설정 → 전원 → 자동 절전과 같음, 화면만 꺼짐)
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+# 2) 전원 연결 중 덮개를 닫아도 절전하지 않기 (재부팅 뒤 적용)
+sudo mkdir -p /etc/systemd/logind.conf.d && printf '[Login]\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/vdcheck-lid.conf
+```
+
+확인: `gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type`가 `'nothing'`, `journalctl -b -g "suspend entry"`에 새 줄이 없으면 된다.
 
 ## 4. 처음 실행할 때
 
